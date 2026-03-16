@@ -1,16 +1,19 @@
-#include <nav_msgs/Odometry.h>
-#include <traj_utils/PolyTraj.h>
+#include <nav_msgs/msg/odometry.hpp>
+#include <traj_utils/msg/poly_traj.hpp>
 #include <optimizer/poly_traj_utils.hpp>
-#include <quadrotor_msgs/PositionCommand.h>
-#include <std_msgs/Empty.h>
-#include <visualization_msgs/Marker.h>
-#include <ros/ros.h>
+#include <quadrotor_msgs/msg/position_command.hpp>
+#include <std_msgs/msg/empty.hpp>
+#include <visualization_msgs/msg/marker.hpp>
+#include <rclcpp/rclcpp.hpp>
+
+#include <chrono>
 
 using namespace Eigen;
 
-ros::Publisher pos_cmd_pub;
+rclcpp::Publisher<quadrotor_msgs::msg::PositionCommand>::SharedPtr pos_cmd_pub;
+rclcpp::Node::SharedPtr node_;
 
-quadrotor_msgs::PositionCommand cmd;
+quadrotor_msgs::msg::PositionCommand cmd;
 // double pos_gain[3] = {0, 0, 0};
 // double vel_gain[3] = {0, 0, 0};
 
@@ -18,11 +21,11 @@ quadrotor_msgs::PositionCommand cmd;
 #define TURN_YAW_TO_CENTER_AT_END 0
 
 bool receive_traj_ = false;
-boost::shared_ptr<poly_traj::Trajectory> traj_;
+std::shared_ptr<poly_traj::Trajectory> traj_;
 double traj_duration_;
-ros::Time start_time_;
+rclcpp::Time start_time_;
 int traj_id_;
-ros::Time heartbeat_time_(0);
+rclcpp::Time heartbeat_time_(0, 0, RCL_ROS_TIME);
 Eigen::Vector3d last_pos_;
 
 // yaw control
@@ -30,31 +33,32 @@ double last_yaw_, last_yawdot_, slowly_flip_yaw_target_, slowly_turn_to_center_t
 double time_forward_;
 double yaw_custom_;
 bool receive_yaw_ = false;
-ros::Time receive_yaw_time_(0);
+rclcpp::Time receive_yaw_time_(0, 0, RCL_ROS_TIME);
 
-void heartbeatCallback(std_msgs::EmptyPtr msg)
+void heartbeatCallback(std_msgs::msg::Empty::SharedPtr msg)
 {
-  heartbeat_time_ = ros::Time::now();
+  (void)msg;
+  heartbeat_time_ = node_->now();
 }
 
-void yawCallback(const quadrotor_msgs::PositionCommandPtr msg)
+void yawCallback(const quadrotor_msgs::msg::PositionCommand::SharedPtr msg)
 {
   receive_yaw_ = true;
-  receive_yaw_time_ = ros::Time::now();
+  receive_yaw_time_ = node_->now();
   yaw_custom_ = msg->yaw;
   // std::cout << "Received yaw:  " << yaw_custom_ << std::endl;
 }
 
-void polyTrajCallback(traj_utils::PolyTrajPtr msg)
+void polyTrajCallback(traj_utils::msg::PolyTraj::SharedPtr msg)
 {
   if (msg->order != 5)
   {
-    ROS_ERROR("[traj_server] Only support trajectory order equals 5 now!");
+    RCLCPP_ERROR(node_->get_logger(), "[traj_server] Only support trajectory order equals 5 now!");
     return;
   }
   if (msg->duration.size() * (msg->order + 1) != msg->coef_x.size())
   {
-    ROS_ERROR("[traj_server] WRONG trajectory parameters, ");
+    RCLCPP_ERROR(node_->get_logger(), "[traj_server] WRONG trajectory parameters, ");
     return;
   }
 
@@ -76,7 +80,7 @@ void polyTrajCallback(traj_utils::PolyTrajPtr msg)
 
   traj_.reset(new poly_traj::Trajectory(dura, cMats));
 
-  start_time_ = msg->start_time;
+  start_time_ = rclcpp::Time(msg->start_time);
   traj_duration_ = traj_->getTotalDuration();
   traj_id_ = msg->traj_id;
 
@@ -97,7 +101,7 @@ std::pair<double, double> calculate_yaw(double t_cur, Eigen::Vector3d &pos, doub
                         : last_yaw_;
   if (receive_yaw_ && yaw_custom_ > -100.0)
   { 
-    if ((ros::Time::now() - receive_yaw_time_).toSec() < 0.5)
+    if ((node_->now() - receive_yaw_time_).seconds() < 0.5)
     {
       yaw_temp = yaw_custom_;
     }
@@ -157,10 +161,11 @@ std::pair<double, double> calculate_yaw(double t_cur, Eigen::Vector3d &pos, doub
 
 void publish_cmd(Vector3d p, Vector3d v, Vector3d a, Vector3d j, double y, double yd)
 {
-
-  cmd.header.stamp = ros::Time::now();
+  const int64_t stamp_ns = node_->now().nanoseconds();
+  cmd.header.stamp.sec = static_cast<int32_t>(stamp_ns / 1000000000LL);
+  cmd.header.stamp.nanosec = static_cast<uint32_t>(stamp_ns % 1000000000LL);
   cmd.header.frame_id = "world";
-  cmd.trajectory_flag = quadrotor_msgs::PositionCommand::TRAJECTORY_STATUS_READY;
+  cmd.trajectory_flag = quadrotor_msgs::msg::PositionCommand::TRAJECTORY_STATUS_READY;
   cmd.trajectory_id = traj_id_;
 
   cmd.position.x = p(0);
@@ -177,15 +182,16 @@ void publish_cmd(Vector3d p, Vector3d v, Vector3d a, Vector3d j, double y, doubl
   cmd.jerk.z = j(2);
   cmd.yaw = y;
   cmd.yaw_dot = yd;
-  pos_cmd_pub.publish(cmd);
+  pos_cmd_pub->publish(cmd);
 
   last_pos_ = p;
 }
 
-void cmdCallback(const ros::TimerEvent &e)
+void cmdCallback()
 {
+  (void)0;
   /* no publishing before receive traj_ and have heartbeat */
-  if (heartbeat_time_.toSec() <= 1e-5)
+  if (heartbeat_time_.seconds() <= 1e-5)
   {
     // ROS_ERROR_ONCE("[traj_server] No heartbeat from the planner received");
     return;
@@ -193,22 +199,22 @@ void cmdCallback(const ros::TimerEvent &e)
   if (!receive_traj_)
     return;
 
-  ros::Time time_now = ros::Time::now();
+  rclcpp::Time time_now = node_->now();
 
-  if ((time_now - heartbeat_time_).toSec() > 0.5)
+  if ((time_now - heartbeat_time_).seconds() > 0.5)
   {
-    ROS_ERROR("[traj_server] Lost heartbeat from the planner, is it dead?");
+    RCLCPP_ERROR(node_->get_logger(), "[traj_server] Lost heartbeat from the planner, is it dead?");
 
     receive_traj_ = false;
     publish_cmd(last_pos_, Vector3d::Zero(), Vector3d::Zero(), Vector3d::Zero(), last_yaw_, 0);
   }
 
-  double t_cur = (time_now - start_time_).toSec();
+  double t_cur = (time_now - start_time_).seconds();
 
   Eigen::Vector3d pos(Eigen::Vector3d::Zero()), vel(Eigen::Vector3d::Zero()), acc(Eigen::Vector3d::Zero()), jer(Eigen::Vector3d::Zero());
   std::pair<double, double> yaw_yawdot(0, 0);
 
-  static ros::Time time_last = ros::Time::now();
+  static rclcpp::Time time_last = rclcpp::Time(0, 0, RCL_ROS_TIME);
 #if FLIP_YAW_AT_END or TURN_YAW_TO_CENTER_AT_END
   static bool finished = false;
 #endif
@@ -256,7 +262,7 @@ void cmdCallback(const ros::TimerEvent &e)
 
     if (slowly_flip_yaw_target_ > 0)
     {
-      last_yaw_ += (time_now - time_last).toSec() * M_PI / 2;
+      last_yaw_ += (time_now - time_last).seconds() * M_PI / 2;
       yaw_yawdot.second = M_PI / 2;
       if (last_yaw_ >= slowly_flip_yaw_target_)
       {
@@ -265,7 +271,7 @@ void cmdCallback(const ros::TimerEvent &e)
     }
     else
     {
-      last_yaw_ -= (time_now - time_last).toSec() * M_PI / 2;
+      last_yaw_ -= (time_now - time_last).seconds() * M_PI / 2;
       yaw_yawdot.second = -M_PI / 2;
       if (last_yaw_ <= slowly_flip_yaw_target_)
       {
@@ -295,28 +301,28 @@ void cmdCallback(const ros::TimerEvent &e)
     double d_yaw = last_yaw_ - slowly_turn_to_center_target_;
     if (d_yaw >= M_PI)
     {
-      last_yaw_ += (time_now - time_last).toSec() * M_PI / 2;
+      last_yaw_ += (time_now - time_last).seconds() * M_PI / 2;
       yaw_yawdot.second = M_PI / 2;
       if (last_yaw_ > M_PI)
         last_yaw_ -= 2 * M_PI;
     }
     else if (d_yaw <= -M_PI)
     {
-      last_yaw_ -= (time_now - time_last).toSec() * M_PI / 2;
+      last_yaw_ -= (time_now - time_last).seconds() * M_PI / 2;
       yaw_yawdot.second = -M_PI / 2;
       if (last_yaw_ < -M_PI)
         last_yaw_ += 2 * M_PI;
     }
     else if (d_yaw >= 0)
     {
-      last_yaw_ -= (time_now - time_last).toSec() * M_PI / 2;
+      last_yaw_ -= (time_now - time_last).seconds() * M_PI / 2;
       yaw_yawdot.second = -M_PI / 2;
       if (last_yaw_ <= slowly_turn_to_center_target_)
         finished = true;
     }
     else
     {
-      last_yaw_ += (time_now - time_last).toSec() * M_PI / 2;
+      last_yaw_ += (time_now - time_last).seconds() * M_PI / 2;
       yaw_yawdot.second = M_PI / 2;
       if (last_yaw_ >= slowly_turn_to_center_target_)
         finished = true;
@@ -332,27 +338,30 @@ void cmdCallback(const ros::TimerEvent &e)
 
 int main(int argc, char **argv)
 {
-  ros::init(argc, argv, "traj_server");
-  // ros::NodeHandle node;
-  ros::NodeHandle nh("~");
+  rclcpp::init(argc, argv);
+  node_ = rclcpp::Node::make_shared("traj_server");
 
-  ros::Subscriber poly_traj_sub = nh.subscribe("planning/trajectory", 10, polyTrajCallback);
-  ros::Subscriber yaw_sub = nh.subscribe("/planning/yaw", 10, yawCallback);
-  ros::Subscriber heartbeat_sub = nh.subscribe("heartbeat", 10, heartbeatCallback);
-  
-  pos_cmd_pub = nh.advertise<quadrotor_msgs::PositionCommand>("/position_cmd", 50);
+  auto poly_traj_sub = node_->create_subscription<traj_utils::msg::PolyTraj>(
+      "planning/trajectory", 10, polyTrajCallback);
+  auto yaw_sub = node_->create_subscription<quadrotor_msgs::msg::PositionCommand>(
+      "/planning/yaw", 10, yawCallback);
+  auto heartbeat_sub = node_->create_subscription<std_msgs::msg::Empty>(
+      "heartbeat", 10, heartbeatCallback);
 
-  ros::Timer cmd_timer = nh.createTimer(ros::Duration(0.01), cmdCallback);
+  pos_cmd_pub = node_->create_publisher<quadrotor_msgs::msg::PositionCommand>("/position_cmd", 50);
 
-  nh.param("traj_server/time_forward", time_forward_, -1.0);
+  auto cmd_timer = node_->create_wall_timer(std::chrono::duration<double>(0.01), cmdCallback);
+
+  time_forward_ = node_->declare_parameter("traj_server/time_forward", -1.0);
   last_yaw_ = 0.0;
   last_yawdot_ = 0.0;
 
-  ros::Duration(1.0).sleep();
+  rclcpp::sleep_for(std::chrono::seconds(1));
 
-  ROS_INFO("[Traj server]: ready.");
+  RCLCPP_INFO(node_->get_logger(), "[Traj server]: ready.");
 
-  ros::spin();
+  rclcpp::spin(node_);
+  rclcpp::shutdown();
 
   return 0;
 }

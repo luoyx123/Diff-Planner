@@ -1,11 +1,14 @@
 
 #include <plan_manage/diff_replan_fsm.h>
 
+#include <chrono>
+
 namespace diff_planner
 {
 
-  void DiffReplanFSM::init(ros::NodeHandle &nh)
+  void DiffReplanFSM::init(const rclcpp::Node::SharedPtr &nh)
   {
+    node_ = nh;
     exec_state_ = FSM_EXEC_STATE::INIT;
     have_target_ = false;
     have_odom_ = false;
@@ -14,22 +17,22 @@ namespace diff_planner
     mandatory_stop_ = false;
 
     /*  fsm param  */
-    nh.param("fsm/flight_type", target_type_, -1);
-    nh.param("fsm/thresh_replan_time", replan_thresh_, -1.0);
-    nh.param("fsm/planning_horizon", planning_horizen_, -1.0);
-    nh.param("fsm/emergency_time", emergency_time_, 1.0);
-    nh.param("fsm/realworld_experiment", flag_realworld_experiment_, false);
-    nh.param("fsm/fail_safe", enable_fail_safe_, true);
-    nh.param("fsm/ground_height_measurement", enable_ground_height_measurement_, false);
-    nh.param("fsm/mondify_final_goal", mondify_final_goal_, true);
-    nh.param("fsm/enable_stuck_detect", enable_stuck_detect_, true);
+    target_type_ = nh->declare_parameter("fsm/flight_type", -1);
+    replan_thresh_ = nh->declare_parameter("fsm/thresh_replan_time", -1.0);
+    planning_horizen_ = nh->declare_parameter("fsm/planning_horizon", -1.0);
+    emergency_time_ = nh->declare_parameter("fsm/emergency_time", 1.0);
+    flag_realworld_experiment_ = nh->declare_parameter("fsm/realworld_experiment", false);
+    enable_fail_safe_ = nh->declare_parameter("fsm/fail_safe", true);
+    enable_ground_height_measurement_ = nh->declare_parameter("fsm/ground_height_measurement", false);
+    mondify_final_goal_ = nh->declare_parameter("fsm/mondify_final_goal", true);
+    enable_stuck_detect_ = nh->declare_parameter("fsm/enable_stuck_detect", true);
 
-    nh.param("fsm/waypoint_num", waypoint_num_, -1);
+    waypoint_num_ = nh->declare_parameter("fsm/waypoint_num", -1);
     for (int i = 0; i < waypoint_num_; i++)
     {
-      nh.param("fsm/waypoint" + to_string(i) + "_x", waypoints_[i][0], -1.0);
-      nh.param("fsm/waypoint" + to_string(i) + "_y", waypoints_[i][1], -1.0);
-      nh.param("fsm/waypoint" + to_string(i) + "_z", waypoints_[i][2], -1.0);
+      waypoints_[i][0] = nh->declare_parameter("fsm/waypoint" + to_string(i) + "_x", -1.0);
+      waypoints_[i][1] = nh->declare_parameter("fsm/waypoint" + to_string(i) + "_y", -1.0);
+      waypoints_[i][2] = nh->declare_parameter("fsm/waypoint" + to_string(i) + "_z", -1.0);
     }
 
 
@@ -43,44 +46,44 @@ namespace diff_planner
 
     /* initialize  Anomaly Detection Parameters */
     last_local_target_pos_.setZero();
-    last_target_change_time_ = ros::Time::now().toSec();
+    last_target_change_time_ = node_->now().seconds();
     replan_fail_count_ = 0;
     TARGET_STUCK_TIME = 1.5 * planning_horizen_ / planner_manager_->pp_.max_vel_;
     need_hover_stop_ = false;
 
     /* callback */
-    exec_timer_ = nh.createTimer(ros::Duration(0.01), &DiffReplanFSM::execFSMCallback, this);
-    safety_timer_ = nh.createTimer(ros::Duration(0.05), &DiffReplanFSM::checkCollisionCallback, this);
+    exec_timer_ = nh->create_wall_timer(std::chrono::duration<double>(0.01), std::bind(&DiffReplanFSM::execFSMCallback, this));
+    safety_timer_ = nh->create_wall_timer(std::chrono::duration<double>(0.05), std::bind(&DiffReplanFSM::checkCollisionCallback, this));
 
-    odom_sub_ = nh.subscribe("odom_world", 1, &DiffReplanFSM::odometryCallback, this);
-    mandatory_stop_sub_ = nh.subscribe("mandatory_stop", 1, &DiffReplanFSM::mandatoryStopCallback, this);
+    odom_sub_ = nh->create_subscription<nav_msgs::msg::Odometry>("odom_world", 1, std::bind(&DiffReplanFSM::odometryCallback, this, std::placeholders::_1));
+    mandatory_stop_sub_ = nh->create_subscription<std_msgs::msg::Empty>("mandatory_stop", 1, std::bind(&DiffReplanFSM::mandatoryStopCallback, this, std::placeholders::_1));
 
     /* Use MINCO trajectory to minimize the message size in wireless communication */
-    broadcast_ploytraj_pub_ = nh.advertise<traj_utils::MINCOTraj>("planning/broadcast_traj_send", 10);
-    broadcast_ploytraj_sub_ = nh.subscribe<traj_utils::MINCOTraj>("planning/broadcast_traj_recv", 100,
-                                                                  &DiffReplanFSM::RecvBroadcastMINCOTrajCallback,
-                                                                  this,
-                                                                  ros::TransportHints().tcpNoDelay());
+    broadcast_ploytraj_pub_ = nh->create_publisher<traj_utils::msg::MINCOTraj>("planning/broadcast_traj_send", 10);
+    broadcast_ploytraj_sub_ = nh->create_subscription<traj_utils::msg::MINCOTraj>(
+      "planning/broadcast_traj_recv", 100, std::bind(&DiffReplanFSM::RecvBroadcastMINCOTrajCallback, this, std::placeholders::_1));
 
-    poly_traj_pub_ = nh.advertise<traj_utils::PolyTraj>("planning/trajectory", 10);
-    data_disp_pub_ = nh.advertise<traj_utils::DataDisp>("planning/data_display", 100);
-    heartbeat_pub_ = nh.advertise<std_msgs::Empty>("planning/heartbeat", 10);
-    ground_height_pub_ = nh.advertise<std_msgs::Float64>("/ground_height_measurement", 10);
+    poly_traj_pub_ = nh->create_publisher<traj_utils::msg::PolyTraj>("planning/trajectory", 10);
+    data_disp_pub_ = nh->create_publisher<traj_utils::msg::DataDisp>("planning/data_display", 100);
+    heartbeat_pub_ = nh->create_publisher<std_msgs::msg::Empty>("planning/heartbeat", 10);
+    ground_height_pub_ = nh->create_publisher<std_msgs::msg::Float64>("/ground_height_measurement", 10);
 
     if (target_type_ == TARGET_TYPE::MANUAL_TARGET)
     {
-      waypoint_sub_ = nh.subscribe("/goal", 1, &DiffReplanFSM::waypointCallback, this);
+        waypoint_sub_ = nh->create_subscription<geometry_msgs::msg::PoseStamped>(
+          "/goal", 1, std::bind(&DiffReplanFSM::waypointCallback, this, std::placeholders::_1));
     }
     else if (target_type_ == TARGET_TYPE::PRESET_TARGET)
     {
-      trigger_sub_ = nh.subscribe("/traj_start_trigger", 1, &DiffReplanFSM::triggerCallback, this);
+        trigger_sub_ = nh->create_subscription<geometry_msgs::msg::PoseStamped>(
+          "/traj_start_trigger", 1, std::bind(&DiffReplanFSM::triggerCallback, this, std::placeholders::_1));
 
-      ROS_INFO("Wait for 2 second.");
+      RCLCPP_INFO(node_->get_logger(), "Wait for 2 second.");
       int count = 0;
-      while (ros::ok() && count++ < 2000)
+      while (rclcpp::ok() && count++ < 2000)
       {
-        ros::spinOnce();
-        ros::Duration(0.001).sleep();
+        rclcpp::spin_some(node_);
+        rclcpp::sleep_for(std::chrono::milliseconds(1));
       }
 
       readGivenWpsAndPlan();
@@ -89,11 +92,11 @@ namespace diff_planner
       cout << "Wrong target_type_ value! target_type_=" << target_type_ << endl;
   }
 
-  void DiffReplanFSM::execFSMCallback(const ros::TimerEvent &e)
+  void DiffReplanFSM::execFSMCallback()
   {
-    exec_timer_.stop(); // To avoid blockage
-    std_msgs::Empty heartbeat_msg;
-    heartbeat_pub_.publish(heartbeat_msg);
+    exec_timer_->cancel(); // To avoid blockage
+    std_msgs::msg::Empty heartbeat_msg;
+    heartbeat_pub_->publish(heartbeat_msg);
 
     static int fsm_num = 0;
     fsm_num++;
@@ -132,7 +135,7 @@ namespace diff_planner
       {
         if (!mondify_final_goal_ && planner_manager_->grid_map_->getInflateOccupancy(final_goal_))
         {
-          ROS_WARN("Final goal in obstacle, unsafe. Emergency stop.");
+          RCLCPP_WARN(node_->get_logger(), "Final goal in obstacle, unsafe. Emergency stop.");
           need_hover_stop_ = true;
           flag_escape_emergency_ = true;
           changeFSMExecState(EMERGENCY_STOP, "STUCK_DETECT");
@@ -147,7 +150,7 @@ namespace diff_planner
           }
           else
           {
-            ROS_WARN("Failed to generate the first trajectory, keep trying");
+            RCLCPP_WARN(node_->get_logger(), "Failed to generate the first trajectory, keep trying");
             replan_fail_count_++;
             changeFSMExecState(SEQUENTIAL_START, "FSM"); // "changeFSMExecState" must be called each time planned
           }
@@ -160,7 +163,7 @@ namespace diff_planner
     {
       if (!mondify_final_goal_ && planner_manager_->grid_map_->getInflateOccupancy(final_goal_))
       {
-        ROS_WARN("Final goal in obstacle, unsafe. Emergency stop.");
+        RCLCPP_WARN(node_->get_logger(), "Final goal in obstacle, unsafe. Emergency stop.");
         need_hover_stop_ = true;
         flag_escape_emergency_ = true;
         changeFSMExecState(EMERGENCY_STOP, "STUCK_DETECT");
@@ -204,7 +207,7 @@ namespace diff_planner
     {
       /* determine if need to replan */
       LocalTrajData *info = &planner_manager_->traj_.local_traj;
-      double t_cur = ros::Time::now().toSec() - info->start_time;
+      double t_cur = node_->now().seconds() - info->start_time;
       t_cur = min(info->duration, t_cur);
       Eigen::Vector3d pos = info->traj.getPos(t_cur);
       bool touch_the_goal = ((local_target_pt_ - final_goal_).norm() < 1e-2);
@@ -216,14 +219,14 @@ namespace diff_planner
       {
         if (!mondify_final_goal_)
         {
-          ROS_WARN("Final goal in obstacle, unsafe. Emergency stop.");
+          RCLCPP_WARN(node_->get_logger(), "Final goal in obstacle, unsafe. Emergency stop.");
           need_hover_stop_ = true;
           flag_escape_emergency_ = true;
           changeFSMExecState(EMERGENCY_STOP, "STUCK_DETECT");
         }
         else if (mondifyInCollisionFinalGoal())
         {
-          ROS_WARN("Successfully modified final_goal in EXEC_TRAJ !!!");
+          RCLCPP_WARN(node_->get_logger(), "Successfully modified final_goal in EXEC_TRAJ !!!");
           changeFSMExecState(REPLAN_TRAJ, "mondify_FSM");
         }
       }
@@ -252,7 +255,7 @@ namespace diff_planner
       {
         changeFSMExecState(REPLAN_TRAJ, "FSM");
       }
-      // ROS_ERROR("AAAA");
+      // RCLCPP_ERROR(node_->get_logger(), "AAAA");
       if (enable_stuck_detect_)
       {
         /* Avoid getting stuck wandering around large obstacles */
@@ -275,9 +278,9 @@ namespace diff_planner
           double proj_len = (proj_pos - baseline_origin).norm();
           if (proj_len - last_proj_len < TARGET_STUCK_THRESH)
           {
-            if (ros::Time::now().toSec() - last_target_change_time_ > TARGET_STUCK_TIME)
+            if (node_->now().seconds() - last_target_change_time_ > TARGET_STUCK_TIME)
             {
-              ROS_WARN("Drone stuck! Obstacle too large and near final goal. Emergency stop.");
+              RCLCPP_WARN(node_->get_logger(), "Drone stuck! Obstacle too large and near final goal. Emergency stop.");
               need_hover_stop_ = true;
               flag_escape_emergency_ = true;
               changeFSMExecState(EMERGENCY_STOP, "STUCK_DETECT");
@@ -286,12 +289,12 @@ namespace diff_planner
           else
           {
             last_proj_len = proj_len;
-            last_target_change_time_ = ros::Time::now().toSec();
+            last_target_change_time_ = node_->now().seconds();
           }
 
           if (global2cur.norm() > planning_horizen_ * M_SQRT2)
           {
-            ROS_WARN("Drone stuck! The drone flew too far out of its way . Emergency stop.");
+            RCLCPP_WARN(node_->get_logger(), "Drone stuck! The drone flew too far out of its way . Emergency stop.");
             need_hover_stop_ = true;
             flag_escape_emergency_ = true;
             changeFSMExecState(EMERGENCY_STOP, "STUCK_DETECT");
@@ -302,9 +305,9 @@ namespace diff_planner
           baseline_initialized = false;
           if ((local_target_pt_ - last_local_target_pos_).norm() < TARGET_STUCK_THRESH)
           {
-            if (ros::Time::now().toSec() - last_target_change_time_ > TARGET_STUCK_TIME)
+            if (node_->now().seconds() - last_target_change_time_ > TARGET_STUCK_TIME)
             {
-              ROS_WARN("Drone stuck! Obstacle too large. Emergency stop.");
+              RCLCPP_WARN(node_->get_logger(), "Drone stuck! Obstacle too large. Emergency stop.");
               need_hover_stop_ = true;
               flag_escape_emergency_ = true;
               changeFSMExecState(EMERGENCY_STOP, "STUCK_DETECT");
@@ -313,7 +316,7 @@ namespace diff_planner
           else
           {
             last_local_target_pos_ = local_target_pt_;
-            last_target_change_time_ = ros::Time::now().toSec();
+            last_target_change_time_ = node_->now().seconds();
           }
         }
       }
@@ -330,12 +333,12 @@ namespace diff_planner
       {
         if (enable_fail_safe_ && !need_hover_stop_ && odom_vel_.norm() < 0.1)
         {
-          last_target_change_time_ = ros::Time::now().toSec();
+          last_target_change_time_ = node_->now().seconds();
           changeFSMExecState(GEN_NEW_TRAJ, "FSM");
         }
         else if (enable_fail_safe_ && need_hover_stop_ && odom_vel_.norm() < 0.1)
         {
-          ROS_INFO("Exiting EMERGENCY_STOP. Switching to WAIT_TARGET. Need a new target point !!!");
+          RCLCPP_INFO(node_->get_logger(), "Exiting EMERGENCY_STOP. Switching to WAIT_TARGET. Need a new target point !!!");
           need_hover_stop_ = false;
           have_target_ = false;
           have_trigger_ = false;
@@ -348,17 +351,17 @@ namespace diff_planner
     }
     }
     finishProcess();
-    data_disp_.header.stamp = ros::Time::now();
-    data_disp_pub_.publish(data_disp_);
+    data_disp_.header.stamp = node_->now();
+    data_disp_pub_->publish(data_disp_);
 
   force_return:;
-    exec_timer_.start();
+    exec_timer_->reset();
   }
   void DiffReplanFSM::finishProcess()
   {
     if (replan_fail_count_ > MAX_REPLAN_FAIL_COUNT)
     {
-      ROS_WARN("replan fail too much. Emergency stop.");
+      RCLCPP_WARN(node_->get_logger(), "replan fail too much. Emergency stop.");
       replan_fail_count_ = 0; 
       need_hover_stop_ = true;
       flag_escape_emergency_ = true;
@@ -417,7 +420,7 @@ namespace diff_planner
     return std::pair<int, FSM_EXEC_STATE>(continously_called_times_, exec_state_);
   }
 
-  void DiffReplanFSM::checkCollisionCallback(const ros::TimerEvent &e)
+  void DiffReplanFSM::checkCollisionCallback()
   {
     // check ground height by the way
     if (enable_ground_height_measurement_)
@@ -429,7 +432,7 @@ namespace diff_planner
     /* --------- collision check data ---------- */
     LocalTrajData *info = &planner_manager_->traj_.local_traj;
     auto map = planner_manager_->grid_map_;
-    const double t_cur = ros::Time::now().toSec() - info->start_time;
+    const double t_cur = node_->now().seconds() - info->start_time;
     PtsChk_t pts_chk = info->pts_chk;
 
     if (exec_state_ == WAIT_TARGET || exec_state_ ==  EMERGENCY_STOP || info->traj_id <= 0)
@@ -438,7 +441,7 @@ namespace diff_planner
     /* ---------- check lost of depth ---------- */
     if (map->getOdomDepthTimeout())
     {
-      ROS_ERROR("Depth Lost! EMERGENCY_STOP");
+      RCLCPP_ERROR(node_->get_logger(), "Depth Lost! EMERGENCY_STOP");
       enable_fail_safe_ = false;
       changeFSMExecState(EMERGENCY_STOP, "SAFETY");
     }
@@ -493,7 +496,7 @@ namespace diff_planner
             double allowed_dist = planner_manager_->getSwarmClearance() + planner_manager_->traj_.swarm_traj.at(id).des_clearance;
             if (dist < allowed_dist)
             {
-              ROS_WARN("swarm distance between drone %d and drone %d is %f, too close!",
+              RCLCPP_WARN(node_->get_logger(), "swarm distance between drone %d and drone %d is %f, too close!",
                        planner_manager_->pp_.drone_id, (int)id, dist);
               dangerous = true;
               break;
@@ -506,7 +509,7 @@ namespace diff_planner
           /* Handle the collided case immediately */
           if (planFromLocalTraj()) // Make a chance
           {
-            ROS_INFO("Plan success when detect collision. %f", t / info->duration);
+            RCLCPP_INFO(node_->get_logger(), "Plan success when detect collision. %f", t / info->duration);
             changeFSMExecState(EXEC_TRAJ, "SAFETY");
             return;
           }
@@ -514,12 +517,12 @@ namespace diff_planner
           {
             if (t - t_cur < emergency_time_) // 0.8s of emergency time
             {
-              ROS_WARN("Emergency stop! time=%f", t - t_cur);
+              RCLCPP_WARN(node_->get_logger(), "Emergency stop! time=%f", t - t_cur);
               changeFSMExecState(EMERGENCY_STOP, "SAFETY");
             }
             else
             {
-              ROS_WARN("current traj in collision, replan.");
+              RCLCPP_WARN(node_->get_logger(), "current traj in collision, replan.");
               changeFSMExecState(REPLAN_TRAJ, "SAFETY");
             }
             return;
@@ -536,11 +539,11 @@ namespace diff_planner
 
     planner_manager_->EmergencyStop(stop_pos);
 
-    traj_utils::PolyTraj poly_msg;
-    traj_utils::MINCOTraj MINCO_msg;
+    traj_utils::msg::PolyTraj poly_msg;
+    traj_utils::msg::MINCOTraj MINCO_msg;
     polyTraj2ROSMsg(poly_msg, MINCO_msg);
-    poly_traj_pub_.publish(poly_msg);
-    broadcast_ploytraj_pub_.publish(MINCO_msg);
+    poly_traj_pub_->publish(poly_msg);
+    broadcast_ploytraj_pub_->publish(MINCO_msg);
     return true;
   }
 
@@ -548,7 +551,7 @@ namespace diff_planner
   {
     if (mondify_final_goal_ && mondifyInCollisionFinalGoal()) 
     {
-      ROS_WARN("Successfully modified final_goal in callReboundReplan !!!");
+      RCLCPP_WARN(node_->get_logger(), "Successfully modified final_goal in callReboundReplan !!!");
     }
     planner_manager_->getLocalTarget(
         planning_horizen_, start_pt_, final_goal_,
@@ -565,11 +568,11 @@ namespace diff_planner
 
     if (plan_success)
     {
-      traj_utils::PolyTraj poly_msg;
-      traj_utils::MINCOTraj MINCO_msg;
+      traj_utils::msg::PolyTraj poly_msg;
+      traj_utils::msg::MINCOTraj MINCO_msg;
       polyTraj2ROSMsg(poly_msg, MINCO_msg);
-      poly_traj_pub_.publish(poly_msg);
-      broadcast_ploytraj_pub_.publish(MINCO_msg);
+      poly_traj_pub_->publish(poly_msg);
+      broadcast_ploytraj_pub_->publish(MINCO_msg);
     }
 
     return plan_success;
@@ -602,7 +605,7 @@ namespace diff_planner
   {
 
     LocalTrajData *info = &planner_manager_->traj_.local_traj;
-    double t_cur = ros::Time::now().toSec() - info->start_time;
+    double t_cur = node_->now().seconds() - info->start_time;
 
     start_pt_ = info->traj.getPos(t_cur);
     start_vel_ = info->traj.getVel(t_cur);
@@ -656,15 +659,15 @@ namespace diff_planner
       /*** FSM ***/
       if (exec_state_ != WAIT_TARGET && flag_2replan && exec_state_ != EMERGENCY_STOP)
       {
-        ros::Time start_time = ros::Time::now();
-        ros::Duration timeout(0.5); 
+        rclcpp::Time start_time = node_->now();
+        const double timeout_s = 0.5;
         while (exec_state_ != EXEC_TRAJ)
         {
-          ros::spinOnce();
-          ros::Duration(0.001).sleep();
-          if (ros::Time::now() - start_time > timeout)
+          rclcpp::spin_some(node_);
+          rclcpp::sleep_for(std::chrono::milliseconds(1));
+          if ((node_->now() - start_time).seconds() > timeout_s)
           {
-            ROS_WARN("Timeout waiting for state to change to EXEC_TRAJ.");
+            RCLCPP_WARN(node_->get_logger(), "Timeout waiting for state to change to EXEC_TRAJ.");
             return false; 
           }
         }
@@ -679,7 +682,7 @@ namespace diff_planner
     }
     else
     {
-      ROS_ERROR("Unable to generate global trajectory!");
+      RCLCPP_ERROR(node_->get_logger(), "Unable to generate global trajectory!");
     }
     return success;
   }
@@ -709,7 +712,7 @@ namespace diff_planner
           }
           if (planNextWaypoint(pt, false)) // final_goal_=pt inside if success
           {
-            ROS_INFO("Current in-collision waypoint (%.3f, %.3f %.3f) has been modified to (%.3f, %.3f %.3f)",
+            RCLCPP_INFO(node_->get_logger(), "Current in-collision waypoint (%.3f, %.3f %.3f) has been modified to (%.3f, %.3f %.3f)",
                      orig_goal(0), orig_goal(1), orig_goal(2), final_goal_(0), final_goal_(1), final_goal_(2));
             return true;
           }
@@ -717,7 +720,7 @@ namespace diff_planner
 
         if (t <= t_step)
         {
-          ROS_ERROR("Can't find any collision-free point on global traj.");
+          RCLCPP_ERROR(node_->get_logger(), "Can't find any collision-free point on global traj.");
         }
       }
     }
@@ -725,18 +728,18 @@ namespace diff_planner
     return false;
   }
 
-  void DiffReplanFSM::waypointCallback(const geometry_msgs::PoseStampedPtr &msg)
+  void DiffReplanFSM::waypointCallback(const geometry_msgs::msg::PoseStamped::SharedPtr msg)
   {
     Eigen::Vector3d end_wp(msg->pose.position.x, msg->pose.position.y, msg->pose.position.z);
     if (planner_manager_->grid_map_->getInflateOccupancy(end_wp) == -1)
     {
-      ROS_WARN("The goal is outside the safe fence, ignore this goal!");
+      RCLCPP_WARN(node_->get_logger(), "The goal is outside the safe fence, ignore this goal!");
       return;
     }
-    ROS_INFO("Received goal: %f, %f, %f", end_wp(0), end_wp(1), end_wp(2));
+    RCLCPP_INFO(node_->get_logger(), "Received goal: %f, %f, %f", end_wp(0), end_wp(1), end_wp(2));
     if (planNextWaypoint(end_wp, true))
     {
-      last_target_change_time_ = ros::Time::now().toSec();
+      last_target_change_time_ = node_->now().seconds();
       have_trigger_ = true;
     }
   }
@@ -745,7 +748,7 @@ namespace diff_planner
   {
     if (waypoint_num_ <= 0)
     {
-      ROS_ERROR("Wrong waypoint_num_ = %d", waypoint_num_);
+      RCLCPP_ERROR(node_->get_logger(), "Wrong waypoint_num_ = %d", waypoint_num_);
       return;
     }
 
@@ -760,7 +763,7 @@ namespace diff_planner
     for (size_t i = 0; i < (size_t)waypoint_num_; i++)
     {
       visualization_->displayGoalPoint(wps_[i], Eigen::Vector4d(0, 0.5, 0.5, 1), 0.3, i);
-      ros::Duration(0.001).sleep();
+      rclcpp::sleep_for(std::chrono::milliseconds(1));
     }
 
     // plan first global waypoint
@@ -768,15 +771,16 @@ namespace diff_planner
     planNextWaypoint(wps_[wpt_id_], true);
   }
 
-  void DiffReplanFSM::mandatoryStopCallback(const std_msgs::Empty &msg)
+  void DiffReplanFSM::mandatoryStopCallback(const std_msgs::msg::Empty::SharedPtr msg)
   {
+    (void)msg;
     mandatory_stop_ = true;
-    ROS_ERROR("Received a mandatory stop command!");
+    RCLCPP_ERROR(node_->get_logger(), "Received a mandatory stop command!");
     changeFSMExecState(EMERGENCY_STOP, "Mandatory Stop");
     enable_fail_safe_ = false;
   }
 
-  void DiffReplanFSM::odometryCallback(const nav_msgs::OdometryConstPtr &msg)
+  void DiffReplanFSM::odometryCallback(const nav_msgs::msg::Odometry::ConstSharedPtr &msg)
   {
     odom_pos_(0) = msg->pose.pose.position.x;
     odom_pos_(1) = msg->pose.pose.position.y;
@@ -789,13 +793,14 @@ namespace diff_planner
     have_odom_ = true;
   }
 
-  void DiffReplanFSM::triggerCallback(const geometry_msgs::PoseStampedPtr &msg)
+  void DiffReplanFSM::triggerCallback(const geometry_msgs::msg::PoseStamped::SharedPtr msg)
   {
+    (void)msg;
     have_trigger_ = true;
     cout << "Triggered!" << endl;
   }
 
-  void DiffReplanFSM::RecvBroadcastMINCOTrajCallback(const traj_utils::MINCOTrajConstPtr &msg)
+  void DiffReplanFSM::RecvBroadcastMINCOTrajCallback(const traj_utils::msg::MINCOTraj::ConstSharedPtr &msg)
   {
     const size_t recv_id = (size_t)msg->drone_id;
     if ((int)recv_id == planner_manager_->pp_.drone_id) // myself
@@ -803,40 +808,42 @@ namespace diff_planner
 
     if (msg->drone_id < 0)
     {
-      ROS_ERROR("drone_id < 0 is not allowed in a swarm system!");
+      RCLCPP_ERROR(node_->get_logger(), "drone_id < 0 is not allowed in a swarm system!");
       return;
     }
     if (msg->order != 5)
     {
-      ROS_ERROR("Only support trajectory order equals 5 now!");
+      RCLCPP_ERROR(node_->get_logger(), "Only support trajectory order equals 5 now!");
       return;
     }
     if (msg->duration.size() != (msg->inner_x.size() + 1))
     {
-      ROS_ERROR("WRONG trajectory parameters.");
+      RCLCPP_ERROR(node_->get_logger(), "WRONG trajectory parameters.");
       return;
     }
+    const rclcpp::Time msg_start_time(msg->start_time);
+
     if (planner_manager_->traj_.swarm_traj.size() > recv_id &&
         planner_manager_->traj_.swarm_traj[recv_id].drone_id == (int)recv_id &&
-        msg->start_time.toSec() - planner_manager_->traj_.swarm_traj[recv_id].start_time <= 0)
+      msg_start_time.seconds() - planner_manager_->traj_.swarm_traj[recv_id].start_time <= 0)
     {
-      ROS_WARN("Received drone %d's trajectory out of order or duplicated, abandon it.", (int)recv_id);
+      RCLCPP_WARN(node_->get_logger(), "Received drone %d's trajectory out of order or duplicated, abandon it.", (int)recv_id);
       return;
     }
 
-    ros::Time t_now = ros::Time::now();
-    if (abs((t_now - msg->start_time).toSec()) > 0.25)
+    rclcpp::Time t_now = node_->now();
+    if (abs((t_now - msg_start_time).seconds()) > 0.25)
     {
 
-      if (abs((t_now - msg->start_time).toSec()) < 10.0) // 10 seconds offset, more likely to be caused by unsynced system time.
+      if (abs((t_now - msg_start_time).seconds()) < 10.0) // 10 seconds offset, more likely to be caused by unsynced system time.
       {
-        ROS_WARN("Time stamp diff: Local - Remote Agent %d = %fs",
-                 msg->drone_id, (t_now - msg->start_time).toSec());
+        RCLCPP_WARN(node_->get_logger(), "Time stamp diff: Local - Remote Agent %d = %fs",
+                 msg->drone_id, (t_now - msg_start_time).seconds());
       }
       else
       {
-        ROS_ERROR("Time stamp diff: Local - Remote Agent %d = %fs, swarm time seems not synchronized, abandon!",
-                  msg->drone_id, (t_now - msg->start_time).toSec());
+        RCLCPP_ERROR(node_->get_logger(), "Time stamp diff: Local - Remote Agent %d = %fs, swarm time seems not synchronized, abandon!",
+                  msg->drone_id, (t_now - msg_start_time).seconds());
         return;
       }
     }
@@ -853,9 +860,9 @@ namespace diff_planner
       }
     }
 
-    if ( msg->start_time.toSec() <= planner_manager_->traj_.swarm_traj[recv_id].start_time ) // This must be called after buffer fill-up
+    if (msg_start_time.seconds() <= planner_manager_->traj_.swarm_traj[recv_id].start_time) // This must be called after buffer fill-up
     {
-      ROS_WARN("Old traj received, ignored.");
+      RCLCPP_WARN(node_->get_logger(), "Old traj received, ignored.");
       return;
     }
 
@@ -896,7 +903,7 @@ namespace diff_planner
       planner_manager_->traj_.swarm_traj[recv_id].traj = trajectory;
       planner_manager_->traj_.swarm_traj[recv_id].drone_id = recv_id;
       planner_manager_->traj_.swarm_traj[recv_id].traj_id = msg->traj_id;
-      planner_manager_->traj_.swarm_traj[recv_id].start_time = msg->start_time.toSec();
+      planner_manager_->traj_.swarm_traj[recv_id].start_time = msg_start_time.seconds();
       planner_manager_->traj_.swarm_traj[recv_id].duration = trajectory.getTotalDuration();
       planner_manager_->traj_.swarm_traj[recv_id].start_pos = trajectory.getPos(0.0);
       planner_manager_->traj_.swarm_traj[recv_id].des_clearance = msg->des_clearance;
@@ -930,7 +937,7 @@ namespace diff_planner
     }
   }
 
-  void DiffReplanFSM::polyTraj2ROSMsg(traj_utils::PolyTraj &poly_msg, traj_utils::MINCOTraj &MINCO_msg)
+  void DiffReplanFSM::polyTraj2ROSMsg(traj_utils::msg::PolyTraj &poly_msg, traj_utils::msg::MINCOTraj &MINCO_msg)
   {
 
     auto data = &planner_manager_->traj_.local_traj;
@@ -939,7 +946,11 @@ namespace diff_planner
 
     poly_msg.drone_id = planner_manager_->pp_.drone_id;
     poly_msg.traj_id = data->traj_id;
-    poly_msg.start_time = ros::Time(data->start_time);
+    {
+      int64_t ns = static_cast<int64_t>(data->start_time * 1e9);
+      poly_msg.start_time.sec = static_cast<int32_t>(ns / 1000000000LL);
+      poly_msg.start_time.nanosec = static_cast<uint32_t>(ns % 1000000000LL);
+    }
     poly_msg.order = 5; // todo, only support order = 5 now.
     poly_msg.duration.resize(piece_num);
     poly_msg.coef_x.resize(6 * piece_num);
@@ -961,7 +972,11 @@ namespace diff_planner
 
     MINCO_msg.drone_id = planner_manager_->pp_.drone_id;
     MINCO_msg.traj_id = data->traj_id;
-    MINCO_msg.start_time = ros::Time(data->start_time);
+    {
+      int64_t ns = static_cast<int64_t>(data->start_time * 1e9);
+      MINCO_msg.start_time.sec = static_cast<int32_t>(ns / 1000000000LL);
+      MINCO_msg.start_time.nanosec = static_cast<uint32_t>(ns % 1000000000LL);
+    }
     MINCO_msg.order = 5; // todo, only support order = 5 now.
     MINCO_msg.duration.resize(piece_num);
     MINCO_msg.des_clearance = planner_manager_->getSwarmClearance();
@@ -1001,10 +1016,10 @@ namespace diff_planner
 
     auto traj = &planner_manager_->traj_.local_traj;
     auto map = planner_manager_->grid_map_;
-    ros::Time t_now = ros::Time::now();
+    rclcpp::Time t_now = node_->now();
 
     double forward_t = 2.0 / planner_manager_->pp_.max_vel_; //2.0m
-    double traj_t = (t_now.toSec() - traj->start_time) + forward_t;
+    double traj_t = (t_now.seconds() - traj->start_time) + forward_t;
     if (traj_t <= traj->duration)
     {
       Eigen::Vector3d forward_p = traj->traj.getPos(traj_t);
@@ -1021,9 +1036,9 @@ namespace diff_planner
         {
           height = forward_p(2);
 
-          std_msgs::Float64 height_msg;
+          std_msgs::msg::Float64 height_msg;
           height_msg.data = height;
-          ground_height_pub_.publish(height_msg);
+          ground_height_pub_->publish(height_msg);
 
           return true;
         }

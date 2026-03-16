@@ -1,4 +1,13 @@
-rosbag record --tcpnodelay /back_trigger \
+#!/bin/zsh
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+WS_ROOT="$(cd "${SCRIPT_DIR}/../../../.." && pwd)"
+
+source /opt/ros/humble/setup.zsh || exit 1
+if [[ -f "${WS_ROOT}/install/setup.zsh" ]]; then
+	source "${WS_ROOT}/install/setup.zsh"
+fi
+
+ros2 bag record /back_trigger \
 /broadcast_traj_from_planner \
 /broadcast_traj_to_planner \
 /clicked_point \

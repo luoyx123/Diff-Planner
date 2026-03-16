@@ -7,6 +7,26 @@ using namespace std;
   if (VERBOSE_OUTPUT)         \
   printf(STR, __VA_ARGS__)
 
+#define ROS_ERROR(...) RCLCPP_ERROR(rclcpp::get_logger("traj_opt"), __VA_ARGS__)
+#define ROS_WARN(...) RCLCPP_WARN(rclcpp::get_logger("traj_opt"), __VA_ARGS__)
+#define ROS_WARN_COND(COND, ...) \
+  do                             \
+  {                              \
+    if (COND)                    \
+    {                            \
+      RCLCPP_WARN(rclcpp::get_logger("traj_opt"), __VA_ARGS__); \
+    }                            \
+  } while (0)
+#define ROS_ERROR_COND(COND, ...) \
+  do                              \
+  {                               \
+    if (COND)                     \
+    {                             \
+      RCLCPP_ERROR(rclcpp::get_logger("traj_opt"), __VA_ARGS__); \
+    }                             \
+  } while (0)
+#define ROS_WARN_STREAM(MSG) RCLCPP_WARN_STREAM(rclcpp::get_logger("traj_opt"), MSG)
+
 namespace diff_planner
 {
   /* main planning API */
@@ -22,14 +42,15 @@ namespace diff_planner
     }
 
     // Preparision 1: Some mise params
-    ros::Time t0 = ros::Time::now(), t1, t2;
+    rclcpp::Clock clock;
+    double t0 = clock.now().seconds(), t1 = 0.0, t2 = 0.0;
     int restart_nums = 0, rebound_times = 0;
     bool flag_force_return, flag_still_unsafe, flag_success, flag_swarm_too_close;
     multitopology_data_.initial_obstacles_avoided = false;
     wei_swarm_mod_ = wei_swarm_;
 
     // Preparision 2: Trajectory related params
-    t_now_ = ros::Time::now().toSec();
+    t_now_ = clock.now().seconds();
     piece_num_ = initT.size();
     jerkOpt_.reset(iniState, finState, piece_num_);
     variable_num_ = 4 * (piece_num_ - 1) + 1;
@@ -59,7 +80,7 @@ namespace diff_planner
       flag_swarm_too_close = false;
 
       /* ---------- optimize ---------- */
-      t1 = ros::Time::now();
+      t1 = clock.now().seconds();
       int result = lbfgs::lbfgs_optimize(
           variable_num_,
           x_init,
@@ -70,9 +91,9 @@ namespace diff_planner
           this,
           &lbfgs_params);
 
-      t2 = ros::Time::now();
-      double time_ms = (t2 - t1).toSec() * 1000;
-      double total_time_ms = (t2 - t0).toSec() * 1000;
+      t2 = clock.now().seconds();
+      double time_ms = (t2 - t1) * 1000;
+      double total_time_ms = (t2 - t0) * 1000;
 
       /* ---------- get result and check collision ---------- */
       if (result == lbfgs::LBFGS_CONVERGENCE ||
@@ -1666,23 +1687,23 @@ namespace diff_planner
   }
 
   /* helper functions */
-  void PolyTrajOptimizer::setParam(ros::NodeHandle &nh)
+  void PolyTrajOptimizer::setParam(const rclcpp::Node::SharedPtr &nh)
   {
-    nh.param("optimization/constraint_points_perPiece", cps_num_prePiece_, -1);
-    nh.param("optimization/weight_obstacle", wei_obs_, -1.0);
-    nh.param("optimization/weight_obstacle_soft", wei_obs_soft_, -1.0);
-    nh.param("optimization/weight_swarm", wei_swarm_, -1.0);
-    nh.param("optimization/weight_feasibility", wei_feas_, -1.0);
-    nh.param("optimization/weight_sqrvariance", wei_sqrvar_, -1.0);
-    nh.param("optimization/weight_time", wei_time_, -1.0);
-    nh.param("optimization/obstacle_clearance", obs_clearance_, -1.0);
-    nh.param("optimization/obstacle_clearance_soft", obs_clearance_soft_, -1.0);
-    nh.param("optimization/swarm_clearance", swarm_clearance_, -1.0);
-    nh.param("optimization/max_vel", max_vel_, -1.0);
-    nh.param("optimization/vel_tolerance", vel_tolerance_, -1.0);
-    nh.param("optimization/max_acc", max_acc_, -1.0);
-    nh.param("optimization/acc_tolerance", acc_tolerance_, -1.0);
-    nh.param("optimization/max_jer", max_jer_, -1.0);
+    cps_num_prePiece_ = nh->declare_parameter("optimization/constraint_points_perPiece", -1);
+    wei_obs_ = nh->declare_parameter("optimization/weight_obstacle", -1.0);
+    wei_obs_soft_ = nh->declare_parameter("optimization/weight_obstacle_soft", -1.0);
+    wei_swarm_ = nh->declare_parameter("optimization/weight_swarm", -1.0);
+    wei_feas_ = nh->declare_parameter("optimization/weight_feasibility", -1.0);
+    wei_sqrvar_ = nh->declare_parameter("optimization/weight_sqrvariance", -1.0);
+    wei_time_ = nh->declare_parameter("optimization/weight_time", -1.0);
+    obs_clearance_ = nh->declare_parameter("optimization/obstacle_clearance", -1.0);
+    obs_clearance_soft_ = nh->declare_parameter("optimization/obstacle_clearance_soft", -1.0);
+    swarm_clearance_ = nh->declare_parameter("optimization/swarm_clearance", -1.0);
+    max_vel_ = nh->declare_parameter("optimization/max_vel", -1.0);
+    vel_tolerance_ = nh->declare_parameter("optimization/vel_tolerance", -1.0);
+    max_acc_ = nh->declare_parameter("optimization/max_acc", -1.0);
+    acc_tolerance_ = nh->declare_parameter("optimization/acc_tolerance", -1.0);
+    max_jer_ = nh->declare_parameter("optimization/max_jer", -1.0);
   }
 
   void PolyTrajOptimizer::setEnvironment(const GridMap::Ptr &map)

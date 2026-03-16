@@ -1,10 +1,11 @@
-#include <ros/ros.h>
+#include <rclcpp/rclcpp.hpp>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <cmath>
 #include <iostream>
-#include <nav_msgs/Odometry.h>
-#include <traj_utils/MINCOTraj.h>
+#include <nav_msgs/msg/odometry.hpp>
+#include <traj_utils/msg/minco_traj.hpp>
 #include <optimizer/poly_traj_utils.hpp>
 
 using namespace std;
@@ -13,54 +14,55 @@ struct Traj_t
 {
   poly_traj::Trajectory traj;
   bool valid;
-  ros::Time start_time;
+  rclcpp::Time start_time;
   double duration;
   double last_yaw;
 };
 
 vector<Traj_t> trajs_;
-ros::Subscriber one_traj_sub_;
-ros::Publisher other_odoms_pub_;
+rclcpp::Node::SharedPtr node_;
+rclcpp::Subscription<traj_utils::msg::MINCOTraj>::SharedPtr one_traj_sub_;
+rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr other_odoms_pub_;
 
-void one_traj_sub_cb(const traj_utils::MINCOTrajPtr &msg)
+void one_traj_sub_cb(const traj_utils::msg::MINCOTraj::ConstSharedPtr msg)
 {
 
   const int recv_id = msg->drone_id;
 
   if (msg->drone_id < 0)
   {
-    ROS_ERROR("drone_id < 0 is not allowed in a swarm system!");
+    RCLCPP_ERROR(node_->get_logger(), "drone_id < 0 is not allowed in a swarm system!");
     return;
   }
   if (msg->order != 5)
   {
-    ROS_ERROR("Only support trajectory order equals 5 now!");
+    RCLCPP_ERROR(node_->get_logger(), "Only support trajectory order equals 5 now!");
     return;
   }
   if (msg->duration.size() != (msg->inner_x.size() + 1))
   {
-    ROS_ERROR("WRONG trajectory parameters.");
+    RCLCPP_ERROR(node_->get_logger(), "WRONG trajectory parameters.");
     return;
   }
   if ((int)trajs_.size() > recv_id &&
-      (msg->start_time - trajs_[recv_id].start_time).toSec() <= 0)
+      (rclcpp::Time(msg->start_time) - trajs_[recv_id].start_time).seconds() <= 0)
   {
-    ROS_WARN("Received drone %d's trajectory out of order or duplicated, abandon it.", (int)recv_id);
+    RCLCPP_WARN(node_->get_logger(), "Received drone %d's trajectory out of order or duplicated, abandon it.", (int)recv_id);
     return;
   }
 
-  ros::Time t_now = ros::Time::now();
-  if (abs((t_now - msg->start_time).toSec()) > 0.25)
+  rclcpp::Time t_now = node_->now();
+  if (abs((t_now - rclcpp::Time(msg->start_time)).seconds()) > 0.25)
   {
-    if (abs((t_now - msg->start_time).toSec()) < 10.0) // 10 seconds offset, more likely to be caused by unsynced system time.
+    if (abs((t_now - rclcpp::Time(msg->start_time)).seconds()) < 10.0)
     {
-      ROS_WARN("Time stamp diff: Local - Remote Agent %d = %fs",
-               msg->drone_id, (t_now - msg->start_time).toSec());
+      RCLCPP_WARN(node_->get_logger(), "Time stamp diff: Local - Remote Agent %d = %fs",
+                  msg->drone_id, (t_now - rclcpp::Time(msg->start_time)).seconds());
     }
     else
     {
-      ROS_ERROR("Time stamp diff: Local - Remote Agent %d = %fs, swarm time seems not synchronized, abandon!",
-                msg->drone_id, (t_now - msg->start_time).toSec());
+      RCLCPP_ERROR(node_->get_logger(), "Time stamp diff: Local - Remote Agent %d = %fs, swarm time seems not synchronized, abandon!",
+                   msg->drone_id, (t_now - rclcpp::Time(msg->start_time)).seconds());
       return;
     }
   }
@@ -96,32 +98,34 @@ void one_traj_sub_cb(const traj_utils::MINCOTrajPtr &msg)
   MJO.generate(innerPts, durations);
 
   trajs_[recv_id].traj = MJO.getTraj();
-  trajs_[recv_id].start_time = msg->start_time;
+  trajs_[recv_id].start_time = rclcpp::Time(msg->start_time);
   trajs_[recv_id].valid = true;
   trajs_[recv_id].duration = trajs_[recv_id].traj.getTotalDuration();
 }
 
 int main(int argc, char **argv)
 {
-  ros::init(argc, argv, "traj2odom");
-  ros::NodeHandle nh("~");
+  rclcpp::init(argc, argv);
+  node_ = std::make_shared<rclcpp::Node>("traj2odom");
 
   double odom_hz;
-  nh.param("odom_hz", odom_hz, 100.0);
+  node_->declare_parameter<double>("odom_hz", 100.0);
+  node_->get_parameter("odom_hz", odom_hz);
 
-  one_traj_sub_ = nh.subscribe("/broadcast_traj_to_planner", 100, one_traj_sub_cb, ros::TransportHints().tcpNoDelay());
-  other_odoms_pub_ = nh.advertise<nav_msgs::Odometry>("/others_odom", 100);
+    one_traj_sub_ = node_->create_subscription<traj_utils::msg::MINCOTraj>(
+      "/broadcast_traj_to_planner", 100, &one_traj_sub_cb);
+  other_odoms_pub_ = node_->create_publisher<nav_msgs::msg::Odometry>("/others_odom", 100);
 
-  ros::Rate loop_rate(odom_hz);
-  while (ros::ok())
+  rclcpp::Rate loop_rate(odom_hz);
+  while (rclcpp::ok())
   {
-    auto t_now = ros::Time::now();
+    auto t_now = node_->now();
 
     for (int id = 0; id < (int)trajs_.size(); ++id)
     {
       if (trajs_[id].valid)
       {
-        double t_to_start = (t_now - trajs_[id].start_time).toSec();
+        double t_to_start = (t_now - trajs_[id].start_time).seconds();
         if (t_to_start <= trajs_[id].duration)
         {
           double t = t_to_start;
@@ -132,7 +136,7 @@ int main(int argc, char **argv)
           Eigen::AngleAxisd rotation_vector(yaw, Eigen::Vector3d::UnitZ());
           Eigen::Quaterniond q = Eigen::Quaterniond(rotation_vector);
 
-          nav_msgs::Odometry msg;
+          nav_msgs::msg::Odometry msg;
           msg.header.frame_id = string("world");
           msg.header.stamp = t_now;
           msg.child_frame_id = string("drone_") + to_string(id);
@@ -147,14 +151,15 @@ int main(int argc, char **argv)
           msg.twist.twist.linear.y = v(1);
           msg.twist.twist.linear.z = v(2);
 
-          other_odoms_pub_.publish(msg);
+          other_odoms_pub_->publish(msg);
         }
       }
     }
 
     loop_rate.sleep();
-    ros::spinOnce();
+    rclcpp::spin_some(node_);
   }
 
+  rclcpp::shutdown();
   return 0;
 }

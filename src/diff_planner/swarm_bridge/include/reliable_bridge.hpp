@@ -22,28 +22,66 @@
 #ifndef __RELIABLE_BRIDGE__
 #define __RELIABLE_BRIDGE__
 #include "zmq.hpp"
+#include <rclcpp/rclcpp.hpp>
+#include <rclcpp/serialization.hpp>
+#include <rclcpp/serialized_message.hpp>
 #include "stdio.h"
 #include "stdlib.h"
 #include "time.h"
 #include "zmqpp/zmqpp.hpp"
 #include "deque"
 #include "map"
-#include "ros/ros.h"
+#include "vector"
 #include "thread"
 #include "atomic"
 #include "mutex"
 #include "condition_variable"
-#include <boost/shared_array.hpp>
+#include <algorithm>
+#include <cassert>
+#include <cstring>
+#include <unordered_set>
 
 using namespace std;
-namespace ser = ros::serialization;
+
+struct BridgeSerializedMessage
+{
+    std::vector<uint8_t> buf;
+    size_t num_bytes = 0;
+};
+
+template <typename T>
+BridgeSerializedMessage bridge_serialize_message(const T &msg)
+{
+    rclcpp::Serialization<T> serializer;
+    rclcpp::SerializedMessage serialized_msg;
+    serializer.serialize_message(&msg, &serialized_msg);
+
+    const auto &raw = serialized_msg.get_rcl_serialized_message();
+    BridgeSerializedMessage out;
+    out.num_bytes = raw.buffer_length;
+    out.buf.resize(out.num_bytes);
+    memcpy(out.buf.data(), raw.buffer, out.num_bytes);
+    return out;
+}
+
+template <typename T>
+void bridge_deserialize_message(const BridgeSerializedMessage &in, T &msg)
+{
+    rclcpp::SerializedMessage serialized_msg(in.num_bytes);
+    auto &raw = serialized_msg.get_rcl_serialized_message();
+    memcpy(raw.buffer, in.buf.data(), in.num_bytes);
+    raw.buffer_length = in.num_bytes;
+
+    rclcpp::Serialization<T> serializer;
+    serializer.deserialize_message(&serialized_msg, &msg);
+}
 
 /**
  * @brief overload operator<< for add SerializedMessage to zmqpp::message
  */
-zmqpp::message &operator<<(zmqpp::message &in, ros::SerializedMessage const &msg)
+zmqpp::message &operator<<(zmqpp::message &in, BridgeSerializedMessage const &msg)
 {
-    in.add_raw(reinterpret_cast<void const *>(msg.buf.get()), msg.num_bytes);
+    in.add_raw(reinterpret_cast<void const *>(msg.buf.data()), msg.num_bytes);
     return in;
 }
 
@@ -53,11 +91,11 @@ class ReliableBridge
 #define OUTPUT_MSG 2
 
 #if (OUTPUT_MSG == 1)
-#define print_info(...) ROS_INFO(__VA_ARGS__)
+#define print_info(...) RCLCPP_INFO(rclcpp::get_logger("reliable_bridge"), __VA_ARGS__)
 #define print_warning(...)
 #elif (OUTPUT_MSG == 2)
-#define print_info(...) ROS_INFO(__VA_ARGS__)
-#define print_warning(...) ROS_ERROR(__VA_ARGS__)
+#define print_info(...) RCLCPP_INFO(rclcpp::get_logger("reliable_bridge"), __VA_ARGS__)
+#define print_warning(...) RCLCPP_ERROR(rclcpp::get_logger("reliable_bridge"), __VA_ARGS__)
 #else
 #define print_info(...)
 #define print_warning(...)
@@ -121,12 +159,11 @@ private:
                 recv_array >> topic_name >> data_len;
 
                 // unpack ros messages
-                ros::SerializedMessage msg_ser;
-                msg_ser.buf.reset(new uint8_t[data_len]);
-                memcpy(msg_ser.buf.get(), static_cast<const uint8_t *>(recv_array.raw_data(recv_array.read_cursor())), data_len);
+                BridgeSerializedMessage msg_ser;
+                msg_ser.buf.resize(data_len);
+                memcpy(msg_ser.buf.data(), static_cast<const uint8_t *>(recv_array.raw_data(recv_array.read_cursor())), data_len);
                 recv_array.next(); //move read_cursor for next part.
                 msg_ser.num_bytes = data_len;
-                msg_ser.message_start = msg_ser.buf.get() + 4;
 
                 auto &topic_cb = callback_list[ind];
                 const auto &iter = topic_cb->find(topic_name); //find topic
@@ -185,7 +222,7 @@ public:
     vector<unique_ptr<zmqpp::socket>> receivers; //index receivers
 
     //data queue
-    vector<unique_ptr<std::deque<pair<string, ros::SerializedMessage>>>> send_data;
+    vector<unique_ptr<std::deque<pair<string, BridgeSerializedMessage>>>> send_data;
 
     //mutiple threads
     vector<unique_ptr<mutex>> sender_mutex;
@@ -194,7 +231,7 @@ public:
     vector<std::thread> recv_threads;
 
     //callback table   index->topic_name-> callback
-    vector<unique_ptr<map<string, function<void(int, ros::SerializedMessage &)>>>> callback_list;
+    vector<unique_ptr<map<string, function<void(int, BridgeSerializedMessage &)>>>> callback_list;
 
     map<int, int> id_remap; // remap id to index
     vector<int> id_list;    //save all the ID
@@ -286,9 +323,9 @@ public:
             receiver->connect(url); //connect to others
             receivers.emplace_back(std::move(receiver));
 
-            callback_list.emplace_back(new map<string, function<void(int, ros::SerializedMessage &)>>());
+            callback_list.emplace_back(new map<string, function<void(int, BridgeSerializedMessage &)>>());
 
-            send_data.emplace_back(new std::deque<pair<string, ros::SerializedMessage>>());
+            send_data.emplace_back(new std::deque<pair<string, BridgeSerializedMessage>>());
             sender_mutex.emplace_back(new mutex());      //locker
             cond.emplace_back(new condition_variable()); //Notificate the sender to send data immediately.
 
@@ -329,7 +366,7 @@ public:
      *          //msg is the ros message.
      *      }
      */
-    void register_callback(int ID, string topic_name, function<void(int, ros::SerializedMessage &)> callback)
+    void register_callback(int ID, string topic_name, function<void(int, BridgeSerializedMessage &)> callback)
     {   
         int ind;
         try
@@ -362,7 +399,7 @@ public:
      *          //msg is the ros message.
      *      }
      */
-    void register_callback_for_all(string topic_name, function<void(int, ros::SerializedMessage &)> callback)
+    void register_callback_for_all(string topic_name, function<void(int, BridgeSerializedMessage &)> callback)
     {
         for (size_t i = 0; i < id_list.size(); i++)
         {
@@ -403,7 +440,7 @@ public:
         }
         {
             unique_lock<mutex> locker(*sender_mutex.at(ind));
-            buffer->emplace_back(make_pair(topic_name, ser::serializeMessage<T>(msg)));
+            buffer->emplace_back(make_pair(topic_name, bridge_serialize_message<T>(msg)));
             locker.unlock();
             cond[ind]->notify_all();
         }

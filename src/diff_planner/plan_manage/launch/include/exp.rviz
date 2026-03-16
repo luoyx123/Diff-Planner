@@ -1,5 +1,5 @@
 Panels:
-  - Class: rviz/Displays
+  - Class: rviz_common/Displays
     Help Height: 0
     Name: Displays
     Property Tree Widget:
@@ -181,9 +181,9 @@ Panels:
         - /Odometry3/Shape1
       Splitter Ratio: 0.4771505296230316
     Tree Height: 498
-  - Class: rviz/Selection
+  - Class: rviz_common/Selection
     Name: Selection
-  - Class: rviz/Tool Properties
+  - Class: rviz_common/Tool Properties
     Expanded:
       - /2D Pose Estimate1
       - /2D Nav Goal1
@@ -191,12 +191,12 @@ Panels:
       - /3D Nav Goal1
     Name: Tool Properties
     Splitter Ratio: 0.5886790156364441
-  - Class: rviz/Views
+  - Class: rviz_common/Views
     Expanded:
       - /Current View1
     Name: Views
     Splitter Ratio: 0.5
-  - Class: rviz/Time
+  - Class: rviz_common/Time
     Name: Time
     SyncMode: 0
     SyncSource: map inflate
@@ -208,7 +208,7 @@ Visualization Manager:
   Class: ""
   Displays:
     - Alpha: 1
-      Class: rviz/Axes
+      Class: rviz_default_plugins/Axes
       Enabled: true
       Length: 1
       Name: Axes
@@ -218,7 +218,7 @@ Visualization Manager:
       Value: true
     - Alpha: 0.5
       Cell Size: 1
-      Class: rviz/Grid
+      Class: rviz_default_plugins/Grid
       Color: 160; 160; 164
       Enabled: true
       Line Style:
@@ -242,7 +242,7 @@ Visualization Manager:
         Value: false
       Axis: Z
       Channel Name: intensity
-      Class: rviz/PointCloud2
+      Class: rviz_default_plugins/PointCloud2
       Color: 178; 178; 206
       Color Transformer: FlatColor
       Decay Time: 0
@@ -262,11 +262,11 @@ Visualization Manager:
       Use Fixed Frame: true
       Use rainbow: true
       Value: true
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_0_diff_planner_node/goal_point
               Name: goal_point
@@ -274,7 +274,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_0_diff_planner_node/global_list
               Name: global_path
@@ -282,7 +282,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_0_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -290,7 +290,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_0_diff_planner_node/failed_list
               Name: FailedList
@@ -298,7 +298,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -306,7 +306,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_0_diff_planner_node/init_list
               Name: InitTraj
@@ -316,7 +316,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 29; 108; 212
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -340,7 +340,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -350,7 +350,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 29; 108; 212
               Color Transformer: AxisColor
               Decay Time: 0
@@ -372,9 +372,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_0_odom_visualization/robot
               Name: robot
@@ -382,7 +382,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_0_pcl_render_node/colordepth
               Max Value: 1
@@ -398,11 +398,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone0
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone__diff_planner_node/goal_point
               Name: goal_point
@@ -410,7 +410,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/global_list
               Name: global_path
@@ -418,7 +418,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_1_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -426,7 +426,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -434,7 +434,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_1_diff_planner_node/init_list
               Name: InitTraj
@@ -444,7 +444,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 255; 170; 0
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -468,7 +468,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -478,7 +478,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 255; 170; 0
               Color Transformer: FlatColor
               Decay Time: 0
@@ -500,9 +500,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_1_odom_visualization/robot
               Name: robot
@@ -510,7 +510,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_1_pcl_render_node/depth
               Max Value: 1
@@ -526,11 +526,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone1
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_2_diff_planner_node/goal_point
               Name: goal_point
@@ -538,7 +538,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/global_list
               Name: global_path
@@ -546,7 +546,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_2_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -554,7 +554,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -562,7 +562,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_2_diff_planner_node/init_list
               Name: InitTraj
@@ -572,7 +572,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 170; 170; 0
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -596,7 +596,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -606,7 +606,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 170; 170; 0
               Color Transformer: FlatColor
               Decay Time: 0
@@ -628,9 +628,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_2_odom_visualization/robot
               Name: robot
@@ -638,7 +638,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_2_pcl_render_node/depth
               Max Value: 1
@@ -654,11 +654,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone2
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_3_diff_planner_node/goal_point
               Name: goal_point
@@ -666,7 +666,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/global_list
               Name: global_path
@@ -674,7 +674,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_3_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -682,7 +682,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -690,7 +690,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_3_diff_planner_node/init_list
               Name: InitTraj
@@ -700,7 +700,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 170; 0; 255
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -724,7 +724,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -734,7 +734,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 170; 0; 255
               Color Transformer: FlatColor
               Decay Time: 0
@@ -756,9 +756,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_3_odom_visualization/robot
               Name: robot
@@ -766,7 +766,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_3_pcl_render_node/depth
               Max Value: 1
@@ -782,11 +782,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone3
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_4_diff_planner_node/goal_point
               Name: goal_point
@@ -794,7 +794,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/global_list
               Name: global_path
@@ -802,7 +802,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_4_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -810,7 +810,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -818,7 +818,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_4_diff_planner_node/init_list
               Name: InitTraj
@@ -828,7 +828,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 0; 170; 0
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -852,7 +852,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -862,7 +862,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 0; 170; 0
               Color Transformer: FlatColor
               Decay Time: 0
@@ -884,9 +884,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_4_odom_visualization/robot
               Name: robot
@@ -894,7 +894,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_4_pcl_render_node/depth
               Max Value: 1
@@ -910,11 +910,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone4
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_5_diff_planner_node/goal_point
               Name: goal_point
@@ -922,7 +922,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/global_list
               Name: global_path
@@ -930,7 +930,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_5_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -938,7 +938,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -946,7 +946,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_5_diff_planner_node/init_list
               Name: InitTraj
@@ -956,7 +956,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 255; 0; 0
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -980,7 +980,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -990,7 +990,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 255; 0; 0
               Color Transformer: FlatColor
               Decay Time: 0
@@ -1012,9 +1012,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_5_odom_visualization/robot
               Name: robot
@@ -1022,7 +1022,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_5_pcl_render_node/depth
               Max Value: 1
@@ -1038,11 +1038,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone5
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_6_diff_planner_node/goal_point
               Name: goal_point
@@ -1050,7 +1050,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/global_list
               Name: global_path
@@ -1058,7 +1058,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_6_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -1066,7 +1066,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -1074,7 +1074,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_6_diff_planner_node/init_list
               Name: InitTraj
@@ -1084,7 +1084,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 190; 120; 121
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -1108,7 +1108,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -1118,7 +1118,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 190; 120; 121
               Color Transformer: FlatColor
               Decay Time: 0
@@ -1140,9 +1140,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_6_odom_visualization/robot
               Name: robot
@@ -1150,7 +1150,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_6_pcl_render_node/depth
               Max Value: 1
@@ -1166,11 +1166,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone6
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_7_diff_planner_node/goal_point
               Name: goal_point
@@ -1178,7 +1178,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/global_list
               Name: global_path
@@ -1186,7 +1186,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_7_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -1194,7 +1194,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -1202,7 +1202,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_7_diff_planner_node/init_list
               Name: InitTraj
@@ -1212,7 +1212,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 0; 170; 255
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -1236,7 +1236,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -1246,7 +1246,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 0; 170; 255
               Color Transformer: FlatColor
               Decay Time: 0
@@ -1268,9 +1268,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_7_odom_visualization/robot
               Name: robot
@@ -1278,7 +1278,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_5_pcl_render_node/depth
               Max Value: 1
@@ -1294,11 +1294,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone7
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_8_diff_planner_node/goal_point
               Name: goal_point
@@ -1306,7 +1306,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/global_list
               Name: global_path
@@ -1314,7 +1314,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_8_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -1322,7 +1322,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -1330,7 +1330,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_8_diff_planner_node/init_list
               Name: InitTraj
@@ -1340,7 +1340,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 226; 0; 158
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -1364,7 +1364,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -1374,7 +1374,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 226; 0; 158
               Color Transformer: FlatColor
               Decay Time: 0
@@ -1396,9 +1396,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_8_odom_visualization/robot
               Name: robot
@@ -1406,7 +1406,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_5_pcl_render_node/depth
               Max Value: 1
@@ -1422,11 +1422,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone8
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_9_diff_planner_node/goal_point
               Name: goal_point
@@ -1434,7 +1434,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/global_list
               Name: global_path
@@ -1442,7 +1442,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_9_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -1450,7 +1450,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -1458,7 +1458,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_9_diff_planner_node/init_list
               Name: InitTraj
@@ -1468,7 +1468,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 170; 85; 0
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -1492,7 +1492,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -1502,7 +1502,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 170; 85; 0
               Color Transformer: FlatColor
               Decay Time: 0
@@ -1524,9 +1524,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_9_odom_visualization/robot
               Name: robot
@@ -1534,7 +1534,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_5_pcl_render_node/depth
               Max Value: 1
@@ -1550,11 +1550,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone9
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_9_diff_planner_node/goal_point
               Name: goal_point
@@ -1562,7 +1562,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/global_list
               Name: global_path
@@ -1570,7 +1570,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_10_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -1578,7 +1578,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -1586,7 +1586,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_9_diff_planner_node/init_list
               Name: InitTraj
@@ -1596,7 +1596,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 29; 108; 212
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -1620,7 +1620,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -1630,7 +1630,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 29; 108; 212
               Color Transformer: FlatColor
               Decay Time: 0
@@ -1652,9 +1652,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_10_odom_visualization/robot
               Name: robot
@@ -1662,7 +1662,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_5_pcl_render_node/depth
               Max Value: 1
@@ -1678,11 +1678,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone10
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_9_diff_planner_node/goal_point
               Name: goal_point
@@ -1690,7 +1690,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/global_list
               Name: global_path
@@ -1698,7 +1698,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_11_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -1706,7 +1706,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -1714,7 +1714,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_9_diff_planner_node/init_list
               Name: InitTraj
@@ -1724,7 +1724,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 255; 170; 0
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -1748,7 +1748,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -1758,7 +1758,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 255; 170; 0
               Color Transformer: FlatColor
               Decay Time: 0
@@ -1780,9 +1780,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_11_odom_visualization/robot
               Name: robot
@@ -1790,7 +1790,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_5_pcl_render_node/depth
               Max Value: 1
@@ -1806,11 +1806,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone11
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_9_diff_planner_node/goal_point
               Name: goal_point
@@ -1818,7 +1818,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/global_list
               Name: global_path
@@ -1826,7 +1826,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_12_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -1834,7 +1834,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -1842,7 +1842,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_9_diff_planner_node/init_list
               Name: InitTraj
@@ -1852,7 +1852,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 170; 170; 0
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -1876,7 +1876,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -1886,7 +1886,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 170; 170; 0
               Color Transformer: FlatColor
               Decay Time: 0
@@ -1908,9 +1908,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_12_odom_visualization/robot
               Name: robot
@@ -1918,7 +1918,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_5_pcl_render_node/depth
               Max Value: 1
@@ -1934,11 +1934,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone12
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_9_diff_planner_node/goal_point
               Name: goal_point
@@ -1946,7 +1946,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/global_list
               Name: global_path
@@ -1954,7 +1954,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_13_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -1962,7 +1962,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -1970,7 +1970,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_9_diff_planner_node/init_list
               Name: InitTraj
@@ -1980,7 +1980,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 170; 0; 255
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -2004,7 +2004,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -2014,7 +2014,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 170; 0; 255
               Color Transformer: FlatColor
               Decay Time: 0
@@ -2036,9 +2036,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_13_odom_visualization/robot
               Name: robot
@@ -2046,7 +2046,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_5_pcl_render_node/depth
               Max Value: 1
@@ -2062,11 +2062,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone13
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_9_diff_planner_node/goal_point
               Name: goal_point
@@ -2074,7 +2074,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/global_list
               Name: global_path
@@ -2082,7 +2082,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_14_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -2090,7 +2090,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -2098,7 +2098,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_9_diff_planner_node/init_list
               Name: InitTraj
@@ -2108,7 +2108,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 0; 170; 0
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -2132,7 +2132,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -2142,7 +2142,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 0; 170; 0
               Color Transformer: FlatColor
               Decay Time: 0
@@ -2164,9 +2164,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_14_odom_visualization/robot
               Name: robot
@@ -2174,7 +2174,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_5_pcl_render_node/depth
               Max Value: 1
@@ -2190,11 +2190,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone14
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_9_diff_planner_node/goal_point
               Name: goal_point
@@ -2202,7 +2202,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/global_list
               Name: global_path
@@ -2210,7 +2210,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_15_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -2218,7 +2218,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -2226,7 +2226,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_9_diff_planner_node/init_list
               Name: InitTraj
@@ -2236,7 +2236,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 255; 0; 0
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -2260,7 +2260,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -2270,7 +2270,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 255; 0; 0
               Color Transformer: FlatColor
               Decay Time: 0
@@ -2292,9 +2292,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_15_odom_visualization/robot
               Name: robot
@@ -2302,7 +2302,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_5_pcl_render_node/depth
               Max Value: 1
@@ -2318,11 +2318,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone15
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_9_diff_planner_node/goal_point
               Name: goal_point
@@ -2330,7 +2330,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/global_list
               Name: global_path
@@ -2338,7 +2338,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_16_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -2346,7 +2346,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -2354,7 +2354,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_9_diff_planner_node/init_list
               Name: InitTraj
@@ -2364,7 +2364,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 190; 120; 121
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -2388,7 +2388,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -2398,7 +2398,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 190; 120; 121
               Color Transformer: FlatColor
               Decay Time: 0
@@ -2420,9 +2420,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_16_odom_visualization/robot
               Name: robot
@@ -2430,7 +2430,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_5_pcl_render_node/depth
               Max Value: 1
@@ -2446,11 +2446,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone16
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_9_diff_planner_node/goal_point
               Name: goal_point
@@ -2458,7 +2458,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/global_list
               Name: global_path
@@ -2466,7 +2466,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_17_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -2474,7 +2474,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -2482,7 +2482,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_9_diff_planner_node/init_list
               Name: InitTraj
@@ -2492,7 +2492,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 0; 170; 255
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -2516,7 +2516,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -2526,7 +2526,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 0; 170; 255
               Color Transformer: FlatColor
               Decay Time: 0
@@ -2548,9 +2548,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_17_odom_visualization/robot
               Name: robot
@@ -2558,7 +2558,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_5_pcl_render_node/depth
               Max Value: 1
@@ -2574,11 +2574,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone17
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_9_diff_planner_node/goal_point
               Name: goal_point
@@ -2586,7 +2586,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/global_list
               Name: global_path
@@ -2594,7 +2594,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_18_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -2602,7 +2602,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -2610,7 +2610,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_9_diff_planner_node/init_list
               Name: InitTraj
@@ -2620,7 +2620,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 226; 0; 158
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -2644,7 +2644,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -2654,7 +2654,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 226; 0; 158
               Color Transformer: FlatColor
               Decay Time: 0
@@ -2676,9 +2676,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_18_odom_visualization/robot
               Name: robot
@@ -2686,7 +2686,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_5_pcl_render_node/depth
               Max Value: 1
@@ -2702,11 +2702,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone18
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_19_diff_planner_node/goal_point
               Name: goal_point
@@ -2714,7 +2714,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/global_list
               Name: global_path
@@ -2722,7 +2722,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_19_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -2730,7 +2730,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -2738,7 +2738,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_9_diff_planner_node/init_list
               Name: InitTraj
@@ -2748,7 +2748,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 170; 85; 0
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -2772,7 +2772,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -2782,7 +2782,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 170; 85; 0
               Color Transformer: FlatColor
               Decay Time: 0
@@ -2804,9 +2804,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_19_odom_visualization/robot
               Name: robot
@@ -2814,7 +2814,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_5_pcl_render_node/depth
               Max Value: 1
@@ -2830,11 +2830,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone19
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_9_diff_planner_node/goal_point
               Name: goal_point
@@ -2842,7 +2842,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/global_list
               Name: global_path
@@ -2850,7 +2850,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_20_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -2858,7 +2858,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -2866,7 +2866,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_9_diff_planner_node/init_list
               Name: InitTraj
@@ -2876,7 +2876,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 29; 108; 212
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -2900,7 +2900,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -2910,7 +2910,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 29; 108; 212
               Color Transformer: FlatColor
               Decay Time: 0
@@ -2932,9 +2932,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_20_odom_visualization/robot
               Name: robot
@@ -2942,7 +2942,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_20_pcl_render_node/depth
               Max Value: 1
@@ -2958,11 +2958,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone20
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_21_diff_planner_node/goal_point
               Name: goal_point
@@ -2970,7 +2970,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_21_diff_planner_node/global_list
               Name: global_path
@@ -2978,7 +2978,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_21_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -2986,7 +2986,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_21_diff_planner_node/failed_list
               Name: FailedList
@@ -2994,7 +2994,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -3002,7 +3002,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_21_diff_planner_node/init_list
               Name: InitTraj
@@ -3012,7 +3012,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 170; 170; 0
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -3036,7 +3036,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -3046,7 +3046,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 170; 170; 0
               Color Transformer: FlatColor
               Decay Time: 0
@@ -3068,9 +3068,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_21_odom_visualization/robot
               Name: robot
@@ -3078,7 +3078,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_21_pcl_render_node/colordepth
               Max Value: 1
@@ -3094,11 +3094,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone21
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_22_diff_planner_node/goal_point
               Name: goal_point
@@ -3106,7 +3106,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_22_diff_planner_node/global_list
               Name: global_path
@@ -3114,7 +3114,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_22_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -3122,7 +3122,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_22_diff_planner_node/failed_list
               Name: FailedList
@@ -3130,7 +3130,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -3138,7 +3138,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_22_diff_planner_node/init_list
               Name: InitTraj
@@ -3148,7 +3148,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 170; 170; 0
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -3172,7 +3172,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -3182,7 +3182,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 170; 170; 0
               Color Transformer: FlatColor
               Decay Time: 0
@@ -3204,9 +3204,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_22_odom_visualization/robot
               Name: robot
@@ -3214,7 +3214,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_22_pcl_render_node/colordepth
               Max Value: 1
@@ -3230,11 +3230,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone22
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_23_diff_planner_node/goal_point
               Name: goal_point
@@ -3242,7 +3242,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_23_diff_planner_node/global_list
               Name: global_path
@@ -3250,7 +3250,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_23_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -3258,7 +3258,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_23_diff_planner_node/failed_list
               Name: FailedList
@@ -3266,7 +3266,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -3274,7 +3274,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_23_diff_planner_node/init_list
               Name: InitTraj
@@ -3284,7 +3284,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 170; 0; 255
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -3308,7 +3308,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -3318,7 +3318,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 170; 0; 255
               Color Transformer: FlatColor
               Decay Time: 0
@@ -3340,9 +3340,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_23_odom_visualization/robot
               Name: robot
@@ -3350,7 +3350,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_23_pcl_render_node/colordepth
               Max Value: 1
@@ -3366,11 +3366,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone23
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_24_diff_planner_node/goal_point
               Name: goal_point
@@ -3378,7 +3378,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_24_diff_planner_node/global_list
               Name: global_path
@@ -3386,7 +3386,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_24_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -3394,7 +3394,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_24_diff_planner_node/failed_list
               Name: FailedList
@@ -3402,7 +3402,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -3410,7 +3410,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_24_diff_planner_node/init_list
               Name: InitTraj
@@ -3420,7 +3420,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 0; 170; 0
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -3444,7 +3444,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -3454,7 +3454,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 0; 170; 0
               Color Transformer: FlatColor
               Decay Time: 0
@@ -3476,9 +3476,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_24_odom_visualization/robot
               Name: robot
@@ -3486,7 +3486,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_24_pcl_render_node/colordepth
               Max Value: 1
@@ -3502,11 +3502,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone24
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_25_diff_planner_node/goal_point
               Name: goal_point
@@ -3514,7 +3514,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_25_diff_planner_node/global_list
               Name: global_path
@@ -3522,7 +3522,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_25_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -3530,7 +3530,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_25_diff_planner_node/failed_list
               Name: FailedList
@@ -3538,7 +3538,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -3546,7 +3546,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_25_diff_planner_node/init_list
               Name: InitTraj
@@ -3556,7 +3556,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 255; 0; 0
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -3580,7 +3580,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -3590,7 +3590,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 255; 0; 0
               Color Transformer: FlatColor
               Decay Time: 0
@@ -3612,9 +3612,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_25_odom_visualization/robot
               Name: robot
@@ -3622,7 +3622,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_25_pcl_render_node/colordepth
               Max Value: 1
@@ -3638,11 +3638,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone25
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_26_diff_planner_node/goal_point
               Name: goal_point
@@ -3650,7 +3650,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_26_diff_planner_node/global_list
               Name: global_path
@@ -3658,7 +3658,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_26_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -3666,7 +3666,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_26_diff_planner_node/failed_list
               Name: FailedList
@@ -3674,7 +3674,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -3682,7 +3682,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_26_diff_planner_node/init_list
               Name: InitTraj
@@ -3692,7 +3692,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 190; 120; 121
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -3716,7 +3716,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -3726,7 +3726,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 190; 120; 121
               Color Transformer: FlatColor
               Decay Time: 0
@@ -3748,9 +3748,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_26_odom_visualization/robot
               Name: robot
@@ -3758,7 +3758,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_26_pcl_render_node/colordepth
               Max Value: 1
@@ -3774,11 +3774,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone26
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_27_diff_planner_node/goal_point
               Name: goal_point
@@ -3786,7 +3786,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_27_diff_planner_node/global_list
               Name: global_path
@@ -3794,7 +3794,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_27_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -3802,7 +3802,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_27_diff_planner_node/failed_list
               Name: FailedList
@@ -3810,7 +3810,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -3818,7 +3818,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_27_diff_planner_node/init_list
               Name: InitTraj
@@ -3828,7 +3828,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 0; 170; 255
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -3852,7 +3852,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -3862,7 +3862,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 0; 170; 255
               Color Transformer: FlatColor
               Decay Time: 0
@@ -3884,9 +3884,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_27_odom_visualization/robot
               Name: robot
@@ -3894,7 +3894,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_27_pcl_render_node/colordepth
               Max Value: 1
@@ -3910,11 +3910,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone27
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_28_diff_planner_node/goal_point
               Name: goal_point
@@ -3922,7 +3922,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_28_diff_planner_node/global_list
               Name: global_path
@@ -3930,7 +3930,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_28_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -3938,7 +3938,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_28_diff_planner_node/failed_list
               Name: FailedList
@@ -3946,7 +3946,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -3954,7 +3954,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_28_diff_planner_node/init_list
               Name: InitTraj
@@ -3964,7 +3964,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 226; 0; 158
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -3988,7 +3988,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -3998,7 +3998,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 226; 0; 158
               Color Transformer: FlatColor
               Decay Time: 0
@@ -4020,9 +4020,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_28_odom_visualization/robot
               Name: robot
@@ -4030,7 +4030,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_28_pcl_render_node/colordepth
               Max Value: 1
@@ -4046,11 +4046,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone28
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_29_diff_planner_node/goal_point
               Name: goal_point
@@ -4058,7 +4058,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_29_diff_planner_node/global_list
               Name: global_path
@@ -4066,7 +4066,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_29_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -4074,7 +4074,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_29_diff_planner_node/failed_list
               Name: FailedList
@@ -4082,7 +4082,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -4090,7 +4090,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_29_diff_planner_node/init_list
               Name: InitTraj
@@ -4100,7 +4100,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 170; 85; 0
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -4124,7 +4124,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -4134,7 +4134,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 170; 85; 0
               Color Transformer: FlatColor
               Decay Time: 0
@@ -4156,9 +4156,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_29_odom_visualization/robot
               Name: robot
@@ -4166,7 +4166,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_29_pcl_render_node/colordepth
               Max Value: 1
@@ -4182,11 +4182,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone29
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_30_diff_planner_node/goal_point
               Name: goal_point
@@ -4194,7 +4194,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_30_diff_planner_node/global_list
               Name: global_path
@@ -4202,7 +4202,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_30_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -4210,7 +4210,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_30_diff_planner_node/failed_list
               Name: FailedList
@@ -4218,7 +4218,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -4226,7 +4226,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_30_diff_planner_node/init_list
               Name: InitTraj
@@ -4236,7 +4236,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 29; 108; 212
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -4260,7 +4260,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -4270,7 +4270,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 29; 108; 212
               Color Transformer: FlatColor
               Decay Time: 0
@@ -4292,9 +4292,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_30_odom_visualization/robot
               Name: robot
@@ -4302,7 +4302,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_30_pcl_render_node/colordepth
               Max Value: 1
@@ -4318,11 +4318,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone30
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_31_diff_planner_node/goal_point
               Name: goal_point
@@ -4330,7 +4330,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_31_diff_planner_node/global_list
               Name: global_path
@@ -4338,7 +4338,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_31_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -4346,7 +4346,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_31_diff_planner_node/failed_list
               Name: FailedList
@@ -4354,7 +4354,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -4362,7 +4362,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_31_diff_planner_node/init_list
               Name: InitTraj
@@ -4372,7 +4372,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 255; 170; 0
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -4396,7 +4396,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -4406,7 +4406,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 255; 170; 0
               Color Transformer: FlatColor
               Decay Time: 0
@@ -4428,9 +4428,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_31_odom_visualization/robot
               Name: robot
@@ -4438,7 +4438,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_31_pcl_render_node/colordepth
               Max Value: 1
@@ -4454,11 +4454,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone31
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_32_diff_planner_node/goal_point
               Name: goal_point
@@ -4466,7 +4466,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_32_diff_planner_node/global_list
               Name: global_path
@@ -4474,7 +4474,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_32_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -4482,7 +4482,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_32_diff_planner_node/failed_list
               Name: FailedList
@@ -4490,7 +4490,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -4498,7 +4498,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_32_diff_planner_node/init_list
               Name: InitTraj
@@ -4508,7 +4508,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 170; 170; 0
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -4532,7 +4532,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -4542,7 +4542,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 170; 170; 0
               Color Transformer: FlatColor
               Decay Time: 0
@@ -4564,9 +4564,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_32_odom_visualization/robot
               Name: robot
@@ -4574,7 +4574,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_32_pcl_render_node/colordepth
               Max Value: 1
@@ -4590,11 +4590,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone32
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_33_diff_planner_node/goal_point
               Name: goal_point
@@ -4602,7 +4602,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_33_diff_planner_node/global_list
               Name: global_path
@@ -4610,7 +4610,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_33_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -4618,7 +4618,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_33_diff_planner_node/failed_list
               Name: FailedList
@@ -4626,7 +4626,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -4634,7 +4634,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_33_diff_planner_node/init_list
               Name: InitTraj
@@ -4644,7 +4644,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 170; 0; 255
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -4668,7 +4668,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -4678,7 +4678,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 170; 0; 255
               Color Transformer: FlatColor
               Decay Time: 0
@@ -4700,9 +4700,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_33_odom_visualization/robot
               Name: robot
@@ -4710,7 +4710,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_33_pcl_render_node/colordepth
               Max Value: 1
@@ -4726,11 +4726,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone33
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_34_diff_planner_node/goal_point
               Name: goal_point
@@ -4738,7 +4738,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_34_diff_planner_node/global_list
               Name: global_path
@@ -4746,7 +4746,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_34_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -4754,7 +4754,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_34_diff_planner_node/failed_list
               Name: FailedList
@@ -4762,7 +4762,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -4770,7 +4770,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_34_diff_planner_node/init_list
               Name: InitTraj
@@ -4780,7 +4780,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 0; 170; 0
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -4804,7 +4804,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -4814,7 +4814,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 0; 170; 0
               Color Transformer: Intensity
               Decay Time: 0
@@ -4836,9 +4836,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_34_odom_visualization/robot
               Name: robot
@@ -4846,7 +4846,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_34_pcl_render_node/colordepth
               Max Value: 1
@@ -4862,11 +4862,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone34
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_35_diff_planner_node/goal_point
               Name: goal_point
@@ -4874,7 +4874,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_35_diff_planner_node/global_list
               Name: global_path
@@ -4882,7 +4882,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_35_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -4890,7 +4890,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_35_diff_planner_node/failed_list
               Name: FailedList
@@ -4898,7 +4898,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -4906,7 +4906,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_35_diff_planner_node/init_list
               Name: InitTraj
@@ -4916,7 +4916,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 255; 0; 0
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -4940,7 +4940,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -4950,7 +4950,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 255; 0; 0
               Color Transformer: FlatColor
               Decay Time: 0
@@ -4972,9 +4972,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_35_odom_visualization/robot
               Name: robot
@@ -4982,7 +4982,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_35_pcl_render_node/colordepth
               Max Value: 1
@@ -4998,11 +4998,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone35
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_36_diff_planner_node/goal_point
               Name: goal_point
@@ -5010,7 +5010,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_36_diff_planner_node/global_list
               Name: global_path
@@ -5018,7 +5018,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_36_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -5026,7 +5026,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_36_diff_planner_node/failed_list
               Name: FailedList
@@ -5034,7 +5034,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -5042,7 +5042,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_36_diff_planner_node/init_list
               Name: InitTraj
@@ -5052,7 +5052,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 190; 120; 121
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -5076,7 +5076,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -5086,7 +5086,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 190; 120; 121
               Color Transformer: FlatColor
               Decay Time: 0
@@ -5108,9 +5108,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_36_odom_visualization/robot
               Name: robot
@@ -5118,7 +5118,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_36_pcl_render_node/colordepth
               Max Value: 1
@@ -5134,11 +5134,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone36
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_37_diff_planner_node/goal_point
               Name: goal_point
@@ -5146,7 +5146,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_37_diff_planner_node/global_list
               Name: global_path
@@ -5154,7 +5154,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_37_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -5162,7 +5162,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_37_diff_planner_node/failed_list
               Name: FailedList
@@ -5170,7 +5170,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -5178,7 +5178,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_37_diff_planner_node/init_list
               Name: InitTraj
@@ -5188,7 +5188,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 0; 170; 255
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -5212,7 +5212,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -5222,7 +5222,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 0; 170; 255
               Color Transformer: FlatColor
               Decay Time: 0
@@ -5244,9 +5244,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_37_odom_visualization/robot
               Name: robot
@@ -5254,7 +5254,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_37_pcl_render_node/colordepth
               Max Value: 1
@@ -5270,11 +5270,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone37
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_38_diff_planner_node/goal_point
               Name: goal_point
@@ -5282,7 +5282,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_38_diff_planner_node/global_list
               Name: global_path
@@ -5290,7 +5290,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_38_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -5298,7 +5298,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_38_diff_planner_node/failed_list
               Name: FailedList
@@ -5306,7 +5306,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -5314,7 +5314,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_38_diff_planner_node/init_list
               Name: InitTraj
@@ -5324,7 +5324,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 226; 0; 158
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -5348,7 +5348,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -5358,7 +5358,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 226; 0; 158
               Color Transformer: FlatColor
               Decay Time: 0
@@ -5380,9 +5380,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_38_odom_visualization/robot
               Name: robot
@@ -5390,7 +5390,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_38_pcl_render_node/colordepth
               Max Value: 1
@@ -5406,11 +5406,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone38
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_39_diff_planner_node/goal_point
               Name: goal_point
@@ -5418,7 +5418,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_39_diff_planner_node/global_list
               Name: global_path
@@ -5426,7 +5426,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_39_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -5434,7 +5434,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_39_diff_planner_node/failed_list
               Name: FailedList
@@ -5442,7 +5442,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -5450,7 +5450,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_39_diff_planner_node/init_list
               Name: InitTraj
@@ -5460,7 +5460,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 170; 85; 0
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -5484,7 +5484,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -5494,7 +5494,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 170; 85; 0
               Color Transformer: FlatColor
               Decay Time: 0
@@ -5516,9 +5516,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_39_odom_visualization/robot
               Name: robot
@@ -5526,7 +5526,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_39_pcl_render_node/colordepth
               Max Value: 1
@@ -5542,11 +5542,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone39
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_40_diff_planner_node/goal_point
               Name: goal_point
@@ -5554,7 +5554,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_40_diff_planner_node/global_list
               Name: global_path
@@ -5562,7 +5562,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_40_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -5570,7 +5570,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_40_diff_planner_node/failed_list
               Name: FailedList
@@ -5578,7 +5578,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -5586,7 +5586,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_40_diff_planner_node/init_list
               Name: InitTraj
@@ -5596,7 +5596,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 29; 108; 212
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -5620,7 +5620,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -5630,7 +5630,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 29; 108; 212
               Color Transformer: FlatColor
               Decay Time: 0
@@ -5652,9 +5652,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_40_odom_visualization/robot
               Name: robot
@@ -5662,7 +5662,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_40_pcl_render_node/colordepth
               Max Value: 1
@@ -5678,11 +5678,11 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone40
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_40_diff_planner_node/goal_point
               Name: goal_point
@@ -5690,7 +5690,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_40_diff_planner_node/global_list
               Name: global_path
@@ -5698,7 +5698,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_41_diff_planner_node/optimal_list
               Name: optimal_traj
@@ -5706,7 +5706,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_40_diff_planner_node/failed_list
               Name: FailedList
@@ -5714,7 +5714,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /diff_planner_node/a_star_list
               Name: AStar
@@ -5722,7 +5722,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: false
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: false
               Marker Topic: /drone_40_diff_planner_node/init_list
               Name: InitTraj
@@ -5732,7 +5732,7 @@ Visualization Manager:
               Value: false
             - Alpha: 1
               Buffer Length: 1
-              Class: rviz/Path
+              Class: rviz_default_plugins/Path
               Color: 115; 210; 22
               Enabled: true
               Head Diameter: 0.30000001192092896
@@ -5756,7 +5756,7 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Planning
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
             - Alpha: 1
               Autocompute Intensity Bounds: true
@@ -5766,7 +5766,7 @@ Visualization Manager:
                 Value: true
               Axis: Z
               Channel Name: intensity
-              Class: rviz/PointCloud2
+              Class: rviz_default_plugins/PointCloud2
               Color: 115; 210; 22
               Color Transformer: FlatColor
               Decay Time: 0
@@ -5788,9 +5788,9 @@ Visualization Manager:
               Value: true
           Enabled: true
           Name: Mapping
-        - Class: rviz/Group
+        - Class: rviz_common/Group
           Displays:
-            - Class: rviz/Marker
+            - Class: rviz_default_plugins/Marker
               Enabled: true
               Marker Topic: /drone_41_odom_visualization/robot
               Name: robot
@@ -5798,7 +5798,7 @@ Visualization Manager:
                 {}
               Queue Size: 100
               Value: true
-            - Class: rviz/Image
+            - Class: rviz_default_plugins/Image
               Enabled: false
               Image Topic: /drone_40_pcl_render_node/colordepth
               Max Value: 1
@@ -5814,7 +5814,7 @@ Visualization Manager:
           Name: Simulation
       Enabled: true
       Name: drone41
-    - Class: rviz/MarkerArray
+    - Class: rviz_default_plugins/MarkerArray
       Enabled: true
       Marker Topic: /new_goals_arrow
       Name: NewGoals
@@ -5822,9 +5822,9 @@ Visualization Manager:
         {}
       Queue Size: 100
       Value: true
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Marker
+        - Class: rviz_default_plugins/Marker
           Enabled: true
           Marker Topic: /moving_obstacles_joy0/init_list
           Name: PredictedTrajectories
@@ -5832,7 +5832,7 @@ Visualization Manager:
             {}
           Queue Size: 100
           Value: true
-        - Class: rviz/Marker
+        - Class: rviz_default_plugins/Marker
           Enabled: true
           Marker Topic: /fly_car1_odom_visualization_joy0/robot
           Name: CarModel1
@@ -5840,7 +5840,7 @@ Visualization Manager:
             {}
           Queue Size: 100
           Value: true
-        - Class: rviz/Marker
+        - Class: rviz_default_plugins/Marker
           Enabled: true
           Marker Topic: /fly_car2_odom_visualization_joy0/robot
           Name: CarModel2
@@ -5850,9 +5850,9 @@ Visualization Manager:
           Value: true
       Enabled: true
       Name: MovingObstaclesJoystick0
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Marker
+        - Class: rviz_default_plugins/Marker
           Enabled: true
           Marker Topic: /moving_obstacles_joy1/init_list
           Name: PredictedTrajectories
@@ -5860,7 +5860,7 @@ Visualization Manager:
             {}
           Queue Size: 100
           Value: true
-        - Class: rviz/Marker
+        - Class: rviz_default_plugins/Marker
           Enabled: true
           Marker Topic: /fly_car1_odom_visualization_joy1/robot
           Name: CarModel1
@@ -5868,7 +5868,7 @@ Visualization Manager:
             {}
           Queue Size: 100
           Value: true
-        - Class: rviz/Marker
+        - Class: rviz_default_plugins/Marker
           Enabled: true
           Marker Topic: /fly_car2_odom_visualization_joy1/robot
           Name: CarModel2
@@ -5878,9 +5878,9 @@ Visualization Manager:
           Value: true
       Enabled: true
       Name: MovingObstaclesJoystick1
-    - Class: rviz/Group
+    - Class: rviz_common/Group
       Displays:
-        - Class: rviz/Marker
+        - Class: rviz_default_plugins/Marker
           Enabled: true
           Marker Topic: /moving_obstacles_joy2/init_list
           Name: PredictedTrajectories
@@ -5888,7 +5888,7 @@ Visualization Manager:
             {}
           Queue Size: 100
           Value: true
-        - Class: rviz/Marker
+        - Class: rviz_default_plugins/Marker
           Enabled: true
           Marker Topic: /fly_car1_odom_visualization_joy2/robot
           Name: CarModel1
@@ -5896,7 +5896,7 @@ Visualization Manager:
             {}
           Queue Size: 100
           Value: true
-        - Class: rviz/Marker
+        - Class: rviz_default_plugins/Marker
           Enabled: true
           Marker Topic: /fly_car2_odom_visualization_joy2/robot
           Name: CarModel2
@@ -5914,7 +5914,7 @@ Visualization Manager:
         Value: true
       Axis: Z
       Channel Name: intensity
-      Class: rviz/PointCloud2
+      Class: rviz_default_plugins/PointCloud2
       Color: 239; 41; 41
       Color Transformer: FlatColor
       Decay Time: 0
@@ -5935,7 +5935,7 @@ Visualization Manager:
       Use rainbow: true
       Value: true
     - Angle Tolerance: 0.009999999776482582
-      Class: rviz/Odometry
+      Class: rviz_default_plugins/Odometry
       Covariance:
         Orientation:
           Alpha: 0.5
@@ -5970,7 +5970,7 @@ Visualization Manager:
       Unreliable: false
       Value: true
     - Angle Tolerance: 0.009999999776482582
-      Class: rviz/Odometry
+      Class: rviz_default_plugins/Odometry
       Covariance:
         Orientation:
           Alpha: 0.5
@@ -6005,7 +6005,7 @@ Visualization Manager:
       Unreliable: false
       Value: true
     - Angle Tolerance: 0.10000000149011612
-      Class: rviz/Odometry
+      Class: rviz_default_plugins/Odometry
       Covariance:
         Orientation:
           Alpha: 0.5
@@ -6047,28 +6047,28 @@ Visualization Manager:
     Frame Rate: 30
   Name: root
   Tools:
-    - Class: rviz/Interact
+    - Class: rviz_default_plugins/Interact
       Hide Inactive Objects: true
-    - Class: rviz/Select
-    - Class: rviz/FocusCamera
-    - Class: rviz/Measure
-    - Class: rviz/SetInitialPose
+    - Class: rviz_default_plugins/Select
+    - Class: rviz_default_plugins/FocusCamera
+    - Class: rviz_default_plugins/Measure
+    - Class: rviz_default_plugins/SetInitialPose
       Theta std deviation: 0.2617993950843811
       Topic: /initialpose
       X std deviation: 0.5
       Y std deviation: 0.5
-    - Class: rviz/SetGoal
+    - Class: rviz_default_plugins/SetGoal
       Topic: /move_base_simple/goal
-    - Class: rviz/PublishPoint
+    - Class: rviz_default_plugins/PublishPoint
       Single click: true
       Topic: /clicked_point
-    - Class: rviz_plugins/Goal3DTool
+    - Class: rviz_default_plugins/SetGoal
       Topic: goal
-    - Class: rviz_plugin_selected_points_publisher/SelectedPointsPublisher
+    - Class: rviz_default_plugins/PublishPoint
   Value: true
   Views:
     Current:
-      Class: rviz/ThirdPersonFollower
+      Class: rviz_default_plugins/ThirdPersonFollower
       Distance: 9.089559555053711
       Enable Stereo Rendering:
         Stereo Eye Separation: 0.05999999865889549
@@ -6089,7 +6089,7 @@ Visualization Manager:
       Target Frame: <Fixed Frame>
       Yaw: 2.578869342803955
     Saved:
-      - Class: rviz/FPS
+      - Class: rviz_default_plugins/FPS
         Enable Stereo Rendering:
           Stereo Eye Separation: 0.05999999865889549
           Stereo Focal Distance: 1
@@ -6106,7 +6106,7 @@ Visualization Manager:
         Roll: 0
         Target Frame: my_view
         Yaw: 0
-      - Class: rviz/FPS
+      - Class: rviz_default_plugins/FPS
         Enable Stereo Rendering:
           Stereo Eye Separation: 0.05999999865889549
           Stereo Focal Distance: 1
@@ -6123,7 +6123,7 @@ Visualization Manager:
         Roll: 0
         Target Frame: my_view
         Yaw: 0
-      - Class: rviz/FPS
+      - Class: rviz_default_plugins/FPS
         Enable Stereo Rendering:
           Stereo Eye Separation: 0.05999999865889549
           Stereo Focal Distance: 1
@@ -6140,7 +6140,7 @@ Visualization Manager:
         Roll: 0
         Target Frame: my_view
         Yaw: 0
-      - Class: rviz/Orbit
+      - Class: rviz_default_plugins/Orbit
         Distance: 15.70908260345459
         Enable Stereo Rendering:
           Stereo Eye Separation: 0.05999999865889549
@@ -6160,7 +6160,7 @@ Visualization Manager:
         Pitch: 0.44479724764823914
         Target Frame: my_view
         Yaw: 3.140383720397949
-      - Class: rviz/Orbit
+      - Class: rviz_default_plugins/Orbit
         Distance: 50.68461608886719
         Enable Stereo Rendering:
           Stereo Eye Separation: 0.05999999865889549
@@ -6180,7 +6180,7 @@ Visualization Manager:
         Pitch: 1.5697963237762451
         Target Frame: my_view
         Yaw: 4.71238899230957
-      - Class: rviz/ThirdPersonFollower
+      - Class: rviz_default_plugins/ThirdPersonFollower
         Distance: 34.50396728515625
         Enable Stereo Rendering:
           Stereo Eye Separation: 0.05999999865889549
@@ -6200,7 +6200,7 @@ Visualization Manager:
         Pitch: 0.7447969317436218
         Target Frame: my_view
         Yaw: 6.072401523590088
-      - Class: rviz/ThirdPersonFollower
+      - Class: rviz_default_plugins/ThirdPersonFollower
         Distance: 43.80332946777344
         Enable Stereo Rendering:
           Stereo Eye Separation: 0.05999999865889549

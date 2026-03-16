@@ -32,8 +32,8 @@
 //   return 0;
 // }
 
-#include <ros/ros.h>
-#include <visualization_msgs/Marker.h>
+#include <rclcpp/rclcpp.hpp>
+#include <visualization_msgs/msg/marker.hpp>
 
 #include <plan_manage/diff_replan_fsm.h>
 
@@ -41,16 +41,15 @@ using namespace diff_planner;
 
 int main(int argc, char **argv)
 {
-
-  ros::init(argc, argv, "diff_planner_node");
-  ros::NodeHandle nh("~");
+  rclcpp::init(argc, argv);
+  auto nh = rclcpp::Node::make_shared("diff_planner_node");
 
   DiffReplanFSM rebo_replan;
 
   rebo_replan.init(nh);
 
-  // ros::Duration(1.0).sleep();
-  ros::spin();
+  rclcpp::spin(nh);
+  rclcpp::shutdown();
 
   return 0;
 }

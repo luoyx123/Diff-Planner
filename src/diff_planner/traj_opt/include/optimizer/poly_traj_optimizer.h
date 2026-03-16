@@ -4,7 +4,8 @@
 #include <Eigen/Eigen>
 #include <path_searching/dyn_a_star.h>
 #include <plan_env/grid_map.h>
-#include <ros/ros.h>
+#include <rclcpp/rclcpp.hpp>
+#include <iostream>
 #include "optimizer/lbfgs.hpp"
 #include <traj_utils/plan_container.hpp>
 #include "poly_traj_utils.hpp"
@@ -39,7 +40,7 @@ namespace diff_planner
     {
       if (start < 0 || end >= cp_size || points.rows() != 3)
       {
-        ROS_ERROR("Wrong segment index! start=%d, end=%d", start, end);
+        std::cerr << "Wrong segment index! start=" << start << ", end=" << end << std::endl;
         return;
       }
 
@@ -115,7 +116,7 @@ namespace diff_planner
     };
 
     /* set variables */
-    void setParam(ros::NodeHandle &nh);
+    void setParam(const rclcpp::Node::SharedPtr &nh);
     void setEnvironment(const GridMap::Ptr &map);
     void setControlPoints(const Eigen::MatrixXd &points);
     void setSwarmTrajs(SwarmTrajData *swarm_trajs_ptr);
