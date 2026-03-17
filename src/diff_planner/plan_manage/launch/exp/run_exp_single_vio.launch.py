@@ -57,9 +57,9 @@ def generate_launch_description():
         output="screen",
         remappings=[
             ("position_cmd", "/setpoints_cmd"),
-            ("~planning/trajectory", ["/drone_", LaunchConfiguration("drone_id"), "_planning/trajectory"]),
-            ("~planning/yaw", ["/drone_", LaunchConfiguration("drone_id"), "_planning/yaw"]),
-            ("~heartbeat", ["/drone_", LaunchConfiguration("drone_id"), "_traj_server/heartbeat"]),
+            ("planning/trajectory", ["/drone_", LaunchConfiguration("drone_id"), "_planning/trajectory"]),
+            ("planning/yaw", ["/drone_", LaunchConfiguration("drone_id"), "_planning/yaw"]),
+            ("heartbeat", ["/drone_", LaunchConfiguration("drone_id"), "_traj_server/heartbeat"]),
         ],
         parameters=[{"traj_server/time_forward": 1.0}],
     )

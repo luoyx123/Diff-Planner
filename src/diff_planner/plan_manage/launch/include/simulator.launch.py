@@ -29,8 +29,8 @@ def generate_launch_description():
             "init_z": LaunchConfiguration("init_z_"),
         }],
         remappings=[
-            ("~command", ["drone_", drone_id, "_planning/pos_cmd"]),
-            ("~odometry", ["drone_", drone_id, "_", LaunchConfiguration("odometry_topic")]),
+            ("command", ["drone_", drone_id, "_planning/pos_cmd"]),
+            ("odometry", ["drone_", drone_id, "_", LaunchConfiguration("odometry_topic")]),
         ],
     )
 
@@ -50,7 +50,7 @@ def generate_launch_description():
             "drone_id": LaunchConfiguration("drone_id"),
         }],
         remappings=[
-            ("~odom", ["drone_", drone_id, "_visual_slam/odom"]),
+            ("odom", ["drone_", drone_id, "_visual_slam/odom"]),
         ],
     )
 

@@ -1,12 +1,19 @@
 #include "plan_env/grid_map.h"
 
+#include <algorithm>
 #include <chrono>
 #include <functional>
+#include <limits>
+
+#include <opencv2/highgui/highgui.hpp>
+#include <opencv2/imgproc/imgproc.hpp>
 
 void GridMap::initMap(const rclcpp::Node::SharedPtr &nh)
 {
   node_ = nh;
 
+  tf_buffer_ = std::make_shared<tf2_ros::Buffer>(node_->get_clock());
+  tf_listener_ = std::make_shared<tf2_ros::TransformListener>(*tf_buffer_);
   /* get parameter */
   // double x_size, y_size, z_size;
   mp_.pose_type_ = node_->declare_parameter("grid_map/pose_type", 1);
@@ -21,6 +28,10 @@ void GridMap::initMap(const rclcpp::Node::SharedPtr &nh)
   mp_.enable_virtual_wall_ = node_->declare_parameter("grid_map/enable_virtual_wall", false);
   mp_.virtual_ceil_ = node_->declare_parameter("grid_map/virtual_ceil", -1.0);
   mp_.virtual_ground_ = node_->declare_parameter("grid_map/virtual_ground", -1.0);
+  mp_.use_online_extrinsic_ = node_->declare_parameter("grid_map/use_online_extrinsic", false);
+  mp_.publish_in_front_only_ = node_->declare_parameter("grid_map/publish_in_front_only", false);
+  mp_.publish_min_dot_ = node_->declare_parameter("grid_map/publish_min_dot", 0.5);
+  mp_.use_sim = node_->declare_parameter("grid_map/use_sim", true);
 
   mp_.fx_ = node_->declare_parameter("grid_map/fx", -1.0);
   mp_.fy_ = node_->declare_parameter("grid_map/fy", -1.0);
@@ -77,6 +88,10 @@ void GridMap::initMap(const rclcpp::Node::SharedPtr &nh)
   md_.ringbuffer_origin3i_ = Eigen::Vector3i(0, 0, 0);
   md_.ringbuffer_inf_origin3i_ = Eigen::Vector3i(0, 0, 0);
 
+  // 初始化高程缓冲区
+  int buffer_size_2d = map_voxel_num3i(0) * map_voxel_num3i(1);
+  md_.elevation_buffer_ = vector<double>(buffer_size_2d, UNKNOWN_HEIGHT);
+
   md_.occupancy_buffer_ = vector<double>(buffer_size, mp_.clamp_min_log_);
   md_.occupancy_buffer_inflate_ = vector<uint16_t>(buffer_inf_size, 0);
 
@@ -90,16 +105,19 @@ void GridMap::initMap(const rclcpp::Node::SharedPtr &nh)
   md_.proj_points_cnt_ = 0;
   md_.cache_voxel_cnt_ = 0;
 
-  md_.cam2body_ << 0.0, 0.0, 1.0, 0.0,
-      -1.0, 0.0, 0.0, 0.0,
-      0.0, -1.0, 0.0, 0.0,
-      0.0, 0.0, 0.0, 1.0;
+  md_.cam2body_ << 1.0, 0.0, 0.0, 0.0,
+    0.0, 1.0, 0.0, 0.0,
+    0.0, 0.0, 1.0, 0.301,
+    0.0, 0.0, 0.0, 1.0;
 
   /* init callback */
     depth_sub_ = std::make_shared<message_filters::Subscriber<sensor_msgs::msg::Image>>();
     depth_sub_->subscribe(node_.get(), "grid_map/depth", rmw_qos_profile_sensor_data);
+  if (mp_.use_online_extrinsic_)
+  {
     extrinsic_sub_ = node_->create_subscription<nav_msgs::msg::Odometry>(
-      "/vins_estimator/extrinsic", 10, std::bind(&GridMap::extrinsicCallback, this, std::placeholders::_1));
+        "/vins_estimator/extrinsic", 10, std::bind(&GridMap::extrinsicCallback, this, std::placeholders::_1));
+  }
 
   if (mp_.pose_type_ == POSE_STAMPED)
   {
@@ -123,8 +141,13 @@ void GridMap::initMap(const rclcpp::Node::SharedPtr &nh)
   // use odometry and point cloud
   indep_odom_sub_ = node_->create_subscription<nav_msgs::msg::Odometry>(
       "grid_map/odom", 10, std::bind(&GridMap::odomCallback, this, std::placeholders::_1));
-  indep_cloud_sub_ = node_->create_subscription<sensor_msgs::msg::PointCloud2>(
-      "grid_map/cloud", 10, std::bind(&GridMap::cloudCallback, this, std::placeholders::_1));
+  // indep_cloud_sub_ = node_->create_subscription<sensor_msgs::msg::PointCloud2>(
+  //     "grid_map/cloud", 10, std::bind(&GridMap::cloudCallback, this, std::placeholders::_1));
+
+  ground_cloud_sub_ = node_->create_subscription<sensor_msgs::msg::PointCloud2>(
+      "/ground", 10, std::bind(&GridMap::groundCloudCallback, this, std::placeholders::_1));
+  obstacle_cloud_sub_ = node_->create_subscription<sensor_msgs::msg::PointCloud2>(
+      "/nonground", 10, std::bind(&GridMap::obstacleCloudCallback, this, std::placeholders::_1));
 
   occ_timer_ = node_->create_wall_timer(std::chrono::duration<double>(0.032), std::bind(&GridMap::updateOccupancyCallback, this));
   vis_timer_ = node_->create_wall_timer(std::chrono::duration<double>(0.125), std::bind(&GridMap::visCallback, this));
@@ -141,6 +164,7 @@ void GridMap::initMap(const rclcpp::Node::SharedPtr &nh)
 
   md_.flag_have_ever_received_depth_ = false;
   md_.flag_depth_odom_timeout_ = false;
+
 }
 
 void GridMap::updateOccupancyCallback()
@@ -198,6 +222,7 @@ void GridMap::visCallback()
   rclcpp::Time t0 = node_->now();
   publishMapInflate();
   publishMap();
+  showElevationMap();
   rclcpp::Time t1 = node_->now();
 
   if (mp_.show_occ_time_)
@@ -341,35 +366,344 @@ void GridMap::odomCallback(const nav_msgs::msg::Odometry::ConstSharedPtr &odom)
   md_.has_odom_ = true;
 }
 
-void GridMap::cloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr &msg)
+// void GridMap::cloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr &msg)
+// {
+//   if (!md_.has_odom_)
+//   {
+//     std::cout << "grid_map: no odom!" << std::endl;
+//     return;
+//   }
+//   // 每隔100次点云回调输出一次当前点云数量和相机位置，供调试使用
+//   static int cloud_callback_count = 0;
+//   cloud_callback_count++;
+//   if (cloud_callback_count % 100 == 0)
+//   {
+//     std::cout << "Cloud callback count: " << cloud_callback_count << ", PointCloud size: " << msg->width * msg->height
+//               << ", Camera position: (" << md_.camera_pos_(0) << ", " << md_.camera_pos_(1) << ", " << md_.camera_pos_(2) << ")" << std::endl;
+//   }
+
+//   pcl::PointCloud<pcl::PointXYZ> latest_cloud;
+//   pcl::fromROSMsg(*msg, latest_cloud);
+//   if (latest_cloud.empty())
+//     return;
+//   if (isnan(md_.camera_pos_(0)) || isnan(md_.camera_pos_(1)) || isnan(md_.camera_pos_(2)))
+//     return;
+//   md_.proj_points_cnt_ = 0;
+//   if (md_.proj_points_.size() < latest_cloud.size())
+//     md_.proj_points_.resize(latest_cloud.size());
+
+//   for (const auto &pt : latest_cloud.points)
+//   {
+//     if (!std::isfinite(pt.x + pt.y + pt.z))
+//       continue;
+//     md_.proj_points_[md_.proj_points_cnt_++] = Eigen::Vector3d(pt.x, pt.y, pt.z);
+//   }
+//   moveRingBuffer();          
+//   raycastFromCloud();// TODO by glq        
+//   clearAndInflateLocalMap(); 
+//   md_.occ_need_update_ = true; 
+// }
+
+// ==============================================================================
+// 2.5D 高程映射与概率过滤核心模块 (UGV Edition)
+// ==============================================================================
+
+inline int GridMap::globalIdx2BufIdx2D(const Eigen::Vector2i &id)
 {
-  if (!md_.has_odom_)
-  {
-    std::cout << "grid_map: no odom!" << std::endl;
+  int x_buffer = (id(0) - md_.ringbuffer_origin3i_(0)) % md_.ringbuffer_size3i_(0);
+  int y_buffer = (id(1) - md_.ringbuffer_origin3i_(1)) % md_.ringbuffer_size3i_(1);
+  if (x_buffer < 0) x_buffer += md_.ringbuffer_size3i_(0);
+  if (y_buffer < 0) y_buffer += md_.ringbuffer_size3i_(1);
+  return md_.ringbuffer_size3i_(0) * y_buffer + x_buffer;
+}
+
+double GridMap::getElevation(double x, double y)
+{
+  Eigen::Vector3i id3d = pos2GlobalIdx(Eigen::Vector3d(x, y, 0.0));
+  Eigen::Vector2i id2d(id3d(0), id3d(1));
+
+  // 越界检查
+  if (id2d(0) < md_.ringbuffer_lowbound3i_(0) || id2d(0) > md_.ringbuffer_upbound3i_(0) ||
+      id2d(1) < md_.ringbuffer_lowbound3i_(1) || id2d(1) > md_.ringbuffer_upbound3i_(1))
+      return UNKNOWN_HEIGHT;
+
+  return md_.elevation_buffer_[globalIdx2BufIdx2D(id2d)];
+}
+
+double GridMap::getNearestKnownElevation(double x, double y, double search_radius)
+{
+  double current_z = getElevation(x, y);
+  if (current_z != UNKNOWN_HEIGHT) return current_z;
+
+  double min_dist2 = 99999.0;
+  double nearest_z = UNKNOWN_HEIGHT;
+  int radius_grid = std::ceil(search_radius / mp_.resolution_);
+
+  Eigen::Vector3i center_id = pos2GlobalIdx(Eigen::Vector3d(x, y, 0.0));
+
+  for (int dx = -radius_grid; dx <= radius_grid; ++dx) {
+      for (int dy = -radius_grid; dy <= radius_grid; ++dy) {
+          if (dx == 0 && dy == 0) continue;
+          Eigen::Vector2i n_id(center_id(0) + dx, center_id(1) + dy);
+
+          if (n_id(0) < md_.ringbuffer_lowbound3i_(0) || n_id(0) > md_.ringbuffer_upbound3i_(0) ||
+              n_id(1) < md_.ringbuffer_lowbound3i_(1) || n_id(1) > md_.ringbuffer_upbound3i_(1))
+              continue;
+
+          double z = md_.elevation_buffer_[globalIdx2BufIdx2D(n_id)];
+          if (z != UNKNOWN_HEIGHT) {
+              double dist2 = dx*dx + dy*dy;
+              if (dist2 < min_dist2) {
+                  min_dist2 = dist2;
+                  nearest_z = z;
+              }
+          }
+      }
+  }
+  return nearest_z;
+}
+
+void GridMap::showElevationMap()
+{
+  static const std::string window_name = "grid_map_elevation";
+  static bool window_initialized = false;
+
+  const int width = md_.ringbuffer_upbound3i_(0) - md_.ringbuffer_lowbound3i_(0) + 1;
+  const int height = md_.ringbuffer_upbound3i_(1) - md_.ringbuffer_lowbound3i_(1) + 1;
+  if (width <= 0 || height <= 0)
     return;
+
+  double min_elevation = std::numeric_limits<double>::max();
+  double max_elevation = std::numeric_limits<double>::lowest();
+
+  for (int y = md_.ringbuffer_lowbound3i_(1); y <= md_.ringbuffer_upbound3i_(1); ++y)
+  {
+    for (int x = md_.ringbuffer_lowbound3i_(0); x <= md_.ringbuffer_upbound3i_(0); ++x)
+    {
+      const double elevation = md_.elevation_buffer_[globalIdx2BufIdx2D(Eigen::Vector2i(x, y))];
+      if (elevation == UNKNOWN_HEIGHT)
+        continue;
+
+      min_elevation = std::min(min_elevation, elevation);
+      max_elevation = std::max(max_elevation, elevation);
+    }
   }
 
-  pcl::PointCloud<pcl::PointXYZ> latest_cloud;
-  pcl::fromROSMsg(*msg, latest_cloud);
-  if (latest_cloud.empty())
-    return;
-  if (isnan(md_.camera_pos_(0)) || isnan(md_.camera_pos_(1)) || isnan(md_.camera_pos_(2)))
-    return;
+  cv::Mat elevation_image(height, width, CV_32FC1, cv::Scalar(0.0f));
+  cv::Mat unknown_mask(height, width, CV_8UC1, cv::Scalar(255));
+  const bool has_known_elevation = min_elevation <= max_elevation;
+  const double elevation_span = max_elevation - min_elevation;
+
+  for (int y = md_.ringbuffer_lowbound3i_(1); y <= md_.ringbuffer_upbound3i_(1); ++y)
+  {
+    const int row = md_.ringbuffer_upbound3i_(1) - y;
+    for (int x = md_.ringbuffer_lowbound3i_(0); x <= md_.ringbuffer_upbound3i_(0); ++x)
+    {
+      const double elevation = md_.elevation_buffer_[globalIdx2BufIdx2D(Eigen::Vector2i(x, y))];
+      if (elevation == UNKNOWN_HEIGHT)
+        continue;
+
+      float gray = 0.5f;
+      if (has_known_elevation && elevation_span > 1e-6)
+      {
+        const double normalized = (elevation - min_elevation) / elevation_span;
+        gray = static_cast<float>(std::clamp(normalized, 0.0, 1.0));
+      }
+      const int col = x - md_.ringbuffer_lowbound3i_(0);
+      elevation_image.at<float>(row, col) = gray;
+      unknown_mask.at<uint8_t>(row, col) = 0;
+    }
+  }
+
+  if (!window_initialized)
+  {
+    cv::namedWindow(window_name, cv::WINDOW_NORMAL);
+    window_initialized = true;
+  }
+
+  cv::Mat elevation_u8;
+  elevation_image.convertTo(elevation_u8, CV_8UC1, 255.0);
+
+  cv::Mat color_image;
+  cv::applyColorMap(elevation_u8, color_image, cv::COLORMAP_TURBO);
+  color_image.setTo(cv::Scalar(0, 0, 0), unknown_mask);
+
+  cv::Mat display_image;
+  cv::resize(color_image, display_image, cv::Size(), 4.0, 4.0, cv::INTER_NEAREST);
+  cv::imshow(window_name, display_image);
+  cv::waitKey(1);
+}
+
+// ======================= 地面点回调：构建高程 =======================
+void GridMap::groundCloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr &msg)
+{
+  if (!md_.has_odom_) return;
+
+  Eigen::Matrix3d current_r_m;
+  Eigen::Vector3d current_pos;
+
+  if (mp_.use_sim)
+  {
+    geometry_msgs::msg::TransformStamped transformStamped;
+    try {
+        // 查询从 "velodyne" 到 "world" 的变换，TimePointZero 表示获取最新时刻的 TF
+        transformStamped = tf_buffer_->lookupTransform(
+            "world", "velodyne", tf2::TimePointZero);
+    } catch (const tf2::TransformException & ex) {
+        // 如果刚启动时 TF 还没建好，或者中间断了，直接丢弃这帧点云并报警
+        RCLCPP_WARN_THROTTLE(node_->get_logger(), *node_->get_clock(), 1000, 
+            "Could not transform velodyne to world: %s", ex.what());
+        return;
+    }
+
+    // 提取平移向量 (Translation)
+        current_pos = Eigen::Vector3d(
+        transformStamped.transform.translation.x,
+        transformStamped.transform.translation.y,
+        transformStamped.transform.translation.z
+    );
+
+    // 提取旋转四元数 (Rotation) 并转为旋转矩阵
+    Eigen::Quaterniond current_q(
+        transformStamped.transform.rotation.w,
+        transformStamped.transform.rotation.x,
+        transformStamped.transform.rotation.y,
+        transformStamped.transform.rotation.z
+    );
+    current_r_m = current_q.toRotationMatrix();
+    md_.camera_pos_ = current_pos;
+    md_.camera_r_m_ = current_r_m;
+    md_.has_odom_ = true;  // 告诉系统现在有定位了
+  }
+  else
+  {
+    current_r_m = md_.camera_r_m_;
+    current_pos = md_.camera_pos_;
+  }
+
+  pcl::PointCloud<pcl::PointXYZ> ground_cloud;
+  pcl::fromROSMsg(*msg, ground_cloud);
+  if (ground_cloud.empty()) return;
+
+  double alpha = 0.18; // EMA 滤波器学习率，平滑底盘颠簸造成的感知跳动
+
+  for (const auto &pt : ground_cloud.points)
+  {
+      if (!std::isfinite(pt.x + pt.y + pt.z)) continue;
+
+      Eigen::Vector3d pt_sensor(pt.x, pt.y, pt.z);
+      Eigen::Vector3d pt_w = current_r_m * pt_sensor + current_pos;
+      // Eigen::Vector3d pt_w(pt.x, pt.y, pt.z);
+
+      Eigen::Vector3i id3d = pos2GlobalIdx(pt_w);
+      Eigen::Vector2i id2d(id3d(0), id3d(1));
+
+      // 确保在局部地图范围内
+      if (id2d(0) < md_.ringbuffer_lowbound3i_(0) || id2d(0) > md_.ringbuffer_upbound3i_(0) ||
+          id2d(1) < md_.ringbuffer_lowbound3i_(1) || id2d(1) > md_.ringbuffer_upbound3i_(1))
+          continue;
+
+      int buf_id = globalIdx2BufIdx2D(id2d);
+      double current_z = md_.elevation_buffer_[buf_id];
+
+      if (current_z == UNKNOWN_HEIGHT) {
+          md_.elevation_buffer_[buf_id] = pt_w(2);
+      } else {
+          // 梯度截断：如果新地面比原地面高出 15cm，认为是扫到了墙根的假阳性，拒绝更新
+          if (pt_w(2) - current_z > 0.15) continue; 
+          
+          md_.elevation_buffer_[buf_id] = (1.0 - alpha) * current_z + alpha * pt_w(2);
+      }
+  }
+}
+
+// ======================= 障碍物回调：双重交叉校验 =======================
+void GridMap::obstacleCloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr &msg)
+{
+  if (!md_.has_odom_) return;
+
+  Eigen::Matrix3d current_r_m;
+  Eigen::Vector3d current_pos;
+
+  if (mp_.use_sim)
+  {
+    geometry_msgs::msg::TransformStamped transformStamped;
+    try {
+        // 查询从 "velodyne" 到 "world" 的变换，TimePointZero 表示获取最新时刻的 TF
+        transformStamped = tf_buffer_->lookupTransform(
+            "world", "velodyne", tf2::TimePointZero);
+    } catch (const tf2::TransformException & ex) {
+        // 如果刚启动时 TF 还没建好，或者中间断了，直接丢弃这帧点云并报警
+        RCLCPP_WARN_THROTTLE(node_->get_logger(), *node_->get_clock(), 1000, 
+            "Could not transform velodyne to world: %s", ex.what());
+        return;
+    }
+
+    // 提取平移向量 (Translation)
+    current_pos = Eigen::Vector3d(
+        transformStamped.transform.translation.x,
+        transformStamped.transform.translation.y,
+        transformStamped.transform.translation.z
+    );
+
+    // 提取旋转四元数 (Rotation) 并转为旋转矩阵
+    Eigen::Quaterniond current_q(
+        transformStamped.transform.rotation.w,
+        transformStamped.transform.rotation.x,
+        transformStamped.transform.rotation.y,
+        transformStamped.transform.rotation.z
+    );
+    current_r_m = current_q.toRotationMatrix();
+    md_.camera_pos_ = current_pos;
+    md_.camera_r_m_ = current_r_m;
+    md_.has_odom_ = true;  // 告诉系统现在有定位了
+  }
+  else
+  {
+    current_r_m = md_.camera_r_m_;
+    current_pos = md_.camera_pos_;
+  }
+
+  pcl::PointCloud<pcl::PointXYZ> obs_cloud;
+  pcl::fromROSMsg(*msg, obs_cloud);
+  if (obs_cloud.empty()) return;
+
   md_.proj_points_cnt_ = 0;
-  if (md_.proj_points_.size() < latest_cloud.size())
-    md_.proj_points_.resize(latest_cloud.size());
+  if (md_.proj_points_.size() < obs_cloud.size())
+      md_.proj_points_.resize(obs_cloud.size());
 
-  for (const auto &pt : latest_cloud.points)
+  for (const auto &pt : obs_cloud.points)
   {
-    if (!std::isfinite(pt.x + pt.y + pt.z))
-      continue;
-    md_.proj_points_[md_.proj_points_cnt_++] = Eigen::Vector3d(pt.x, pt.y, pt.z);
+      if (!std::isfinite(pt.x + pt.y + pt.z)) continue;
+
+      Eigen::Vector3d pt_sensor(pt.x, pt.y, pt.z);
+      Eigen::Vector3d pt_w = current_r_m * pt_sensor + current_pos;
+      // 1. 空间邻域推断：去高程图里找参考高度（最大搜索半径 0.5 米）
+      double local_z = getNearestKnownElevation(pt_w(0), pt_w(1), 0.5);
+
+      if (local_z == UNKNOWN_HEIGHT) {
+          // 冷启动保守策略：周围连地都没有，不敢轻举妄动，当真障碍物处理
+          md_.proj_points_[md_.proj_points_cnt_++] = Eigen::Vector3d(pt_w(0), pt_w(1), pt_w(2));
+      } else {
+          // 2. 相对高度双重校验
+          if (pt_w(2) - local_z > 0.15) { // 假设台阶/石头高度 > 15cm
+              md_.proj_points_[md_.proj_points_cnt_++] = Eigen::Vector3d(pt_w(0), pt_w(1), pt_w(2));
+          } else {
+              // 假阳性幽灵点！Patchwork++ 误判了平地。我们直接将其丢弃！
+              // 它将无法进入下面的 Raycast 流程，也就无法增加 Log-odds 占据概率。
+              continue;
+          }
+      }
   }
+
+  // 走原版的 Raycast 占据概率更新流水线
   moveRingBuffer();          
-  raycastFromCloud();// TODO by glq        
+  raycastFromCloud();       
   clearAndInflateLocalMap(); 
   md_.occ_need_update_ = true; 
 }
+
+
 
 void GridMap::extrinsicCallback(const nav_msgs::msg::Odometry::ConstSharedPtr &odom)
 {
@@ -810,7 +1144,18 @@ void GridMap::initMapBoundary()
 void GridMap::clearBuffer(char casein, int bound)
 {
   for (int x = (casein == 0 ? bound : md_.ringbuffer_lowbound3i_(0)); x <= (casein == 1 ? bound : md_.ringbuffer_upbound3i_(0)); ++x)
+  {
     for (int y = (casein == 2 ? bound : md_.ringbuffer_lowbound3i_(1)); y <= (casein == 3 ? bound : md_.ringbuffer_upbound3i_(1)); ++y)
+    {
+      // 只有在 X 轴 (casein=0,1) 或 Y 轴 (casein=2,3) 发生移动时，才清理该边缘的 2D 高程。
+      // 绝不能在 Z 轴 (casein=4,5) 移动时清理，否则爬坡会导致整张图失忆！
+      if (casein >= 0 && casein <= 3) 
+      {
+         Eigen::Vector2i id_global_2d(x, y);
+         int id_buf_2d = globalIdx2BufIdx2D(id_global_2d);
+         md_.elevation_buffer_[id_buf_2d] = UNKNOWN_HEIGHT;
+      }
+
       for (int z = (casein == 4 ? bound : md_.ringbuffer_lowbound3i_(2)); z <= (casein == 5 ? bound : md_.ringbuffer_upbound3i_(2)); ++z)
       {
         Eigen::Vector3i id_global(x, y, z);
@@ -833,6 +1178,8 @@ void GridMap::clearBuffer(char casein, int bound)
           changeInfBuf(false, id_buf_inf, id_global);
         }
       }
+    }
+  }
 
 #if GRID_MAP_NEW_PLATFORM_TEST
   for (int x = (casein == 0 ? bound : md_.ringbuffer_lowbound3i_(0)); x <= (casein == 1 ? bound : md_.ringbuffer_upbound3i_(0)); ++x)
@@ -914,7 +1261,8 @@ void GridMap::publishMap()
         for (double zd = lbz + mp_.resolution_ / 2; zd <= ubz; zd += mp_.resolution_)
         {
           Eigen::Vector3d relative_dir = (Eigen::Vector3d(xd, yd, zd) - md_.camera_pos_);
-          if (heading.dot(relative_dir.normalized()) > 0.5)
+          const bool pass_heading = !mp_.publish_in_front_only_ || heading.dot(relative_dir.normalized()) > mp_.publish_min_dot_;
+          if (pass_heading)
           {
             if (md_.occupancy_buffer_[globalIdx2BufIdx(pos2GlobalIdx(Eigen::Vector3d(xd, yd, zd)))] >= mp_.min_occupancy_log_)
               cloud.push_back(pcl::PointXYZ(xd, yd, zd));
@@ -948,7 +1296,8 @@ void GridMap::publishMapInflate()
         for (double zd = lbz + mp_.resolution_ / 2; zd < ubz; zd += mp_.resolution_)
         {
           Eigen::Vector3d relative_dir = (Eigen::Vector3d(xd, yd, zd) - md_.camera_pos_);
-          if (heading.dot(relative_dir.normalized()) > 0.5)
+          const bool pass_heading = !mp_.publish_in_front_only_ || heading.dot(relative_dir.normalized()) > mp_.publish_min_dot_;
+          if (pass_heading)
           {
             if (md_.occupancy_buffer_inflate_[globalIdx2InfBufIdx(pos2GlobalIdx(Eigen::Vector3d(xd, yd, zd)))])
               cloud.push_back(pcl::PointXYZ(xd, yd, zd));

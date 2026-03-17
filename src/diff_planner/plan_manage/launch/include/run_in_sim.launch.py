@@ -50,7 +50,7 @@ def generate_launch_description():
             "odometry_topic": LaunchConfiguration("odom_topic"),
             "camera_pose_topic": "pcl_render_node/camera_pose",
             "depth_topic": "pcl_render_node/depth",
-            "cloud_topic": "pcl_render_node/cloud",
+            "cloud_topic": "/mbot/velodyne_points_registered",
             "cx": "321.04638671875",
             "cy": "243.44969177246094",
             "fx": "387.229248046875",
@@ -87,25 +87,25 @@ def generate_launch_description():
         output="screen",
         remappings=[
             ("position_cmd", ["drone_", LaunchConfiguration("drone_id"), "_planning/pos_cmd"]),
-            ("~planning/trajectory", ["drone_", LaunchConfiguration("drone_id"), "_planning/trajectory"]),
+            ("planning/trajectory", ["drone_", LaunchConfiguration("drone_id"), "_planning/trajectory"]),
         ],
         parameters=[{"traj_server/time_forward": 1.0}],
     )
 
-    simulator = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            os.path.join(pm_share, "launch", "include", "simulator.launch.py")
-        ),
-        launch_arguments={
-            "drone_id": LaunchConfiguration("drone_id"),
-            "map_size_x_": LaunchConfiguration("map_size_x"),
-            "map_size_y_": LaunchConfiguration("map_size_y"),
-            "map_size_z_": LaunchConfiguration("map_size_z"),
-            "init_x_": LaunchConfiguration("init_x"),
-            "init_y_": LaunchConfiguration("init_y"),
-            "init_z_": LaunchConfiguration("init_z"),
-            "odometry_topic": LaunchConfiguration("odom_topic"),
-        }.items(),
-    )
+    # simulator = IncludeLaunchDescription(
+    #     PythonLaunchDescriptionSource(
+    #         os.path.join(pm_share, "launch", "include", "simulator.launch.py")
+    #     ),
+    #     launch_arguments={
+    #         "drone_id": LaunchConfiguration("drone_id"),
+    #         "map_size_x_": LaunchConfiguration("map_size_x"),
+    #         "map_size_y_": LaunchConfiguration("map_size_y"),
+    #         "map_size_z_": LaunchConfiguration("map_size_z"),
+    #         "init_x_": LaunchConfiguration("init_x"),
+    #         "init_y_": LaunchConfiguration("init_y"),
+    #         "init_z_": LaunchConfiguration("init_z"),
+    #         "odometry_topic": LaunchConfiguration("odom_topic"),
+    #     }.items(),
+    # )
 
-    return LaunchDescription(declares + [advanced, traj_server, simulator])
+    return LaunchDescription(declares + [advanced, traj_server])

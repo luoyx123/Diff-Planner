@@ -19,6 +19,9 @@ find_package(Eigen3 REQUIRED)
 find_package(PCL REQUIRED)
 find_package(pcl_conversions REQUIRED)
 find_package(OpenCV REQUIRED)
+find_package(tf2 REQUIRED)
+find_package(tf2_ros REQUIRED)
+find_package(tf2_geometry_msgs REQUIRED)
 
 add_library(plan_env
     src/grid_map.cpp
@@ -44,10 +47,14 @@ ament_target_dependencies(plan_env
     cv_bridge
     message_filters
     pcl_conversions
+    tf2
+    tf2_ros
+    tf2_geometry_msgs
 )
 
 target_link_libraries(plan_env
     ${PCL_LIBRARIES}
+    ${OpenCV_LIBS}
 )
 
 install(
@@ -78,6 +85,10 @@ ament_export_dependencies(
     PCL
     pcl_conversions
     OpenCV
+    tf2
+    tf2_ros
+    tf2_geometry_msgs
+
 )
 ament_export_targets(export_${PROJECT_NAME})
 

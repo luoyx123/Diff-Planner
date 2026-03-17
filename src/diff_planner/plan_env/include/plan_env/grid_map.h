@@ -24,6 +24,10 @@
 #include <message_filters/sync_policies/exact_time.hpp>
 #include <message_filters/synchronizer.hpp>
 
+#include <tf2_ros/buffer.h>
+#include <tf2_ros/transform_listener.h>
+#include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
+
 #include <plan_env/raycast.h>
 
 #define logit(x) (log((x) / (1 - (x))))
@@ -33,7 +37,7 @@
 using namespace std;
 
 // constant parameters
-
+#define UNKNOWN_HEIGHT -999.0
 struct MappingParameters
 {
   bool have_initialized_ = false;
@@ -48,6 +52,10 @@ struct MappingParameters
   int pose_type_;
   bool enable_virtual_wall_;
   double virtual_ceil_, virtual_ground_;
+  bool use_online_extrinsic_;
+  bool publish_in_front_only_;
+  double publish_min_dot_;
+  bool use_sim; // 涉及是否使用tf变换来获取坐标转换关系
 
   /* camera parameters */
   double cx_, cy_, fx_, fy_;
@@ -98,7 +106,8 @@ struct MappingData
 
   std::vector<double> occupancy_buffer_;
   std::vector<uint16_t> occupancy_buffer_inflate_;
-
+  // 2D 高程环形缓冲区
+  std::vector<double> elevation_buffer_;
   // camera position and pose data
 
   Eigen::Vector3d camera_pos_, last_camera_pos_;
@@ -148,6 +157,9 @@ public:
   inline int getInflateOccupancy(Eigen::Vector3d pos);
   inline double getResolution();
   bool getOdomDepthTimeout() { return md_.flag_depth_odom_timeout_; }
+  // 查询高度
+  double getElevation(double x, double y);
+  double getNearestKnownElevation(double x, double y, double search_radius);
 
   typedef std::shared_ptr<GridMap> Ptr;
 
@@ -165,6 +177,7 @@ private:
   };
 
   inline Eigen::Vector3d globalIdx2Pos(const Eigen::Vector3i &id);  // 1.69ns
+  inline int globalIdx2BufIdx2D(const Eigen::Vector2i &id); // 2D 环形缓冲区地址解算
   inline Eigen::Vector3i pos2GlobalIdx(const Eigen::Vector3d &pos); // 0.13ns
   inline int globalIdx2BufIdx(const Eigen::Vector3i &id);           // 2.2ns
   inline int globalIdx2InfBufIdx(const Eigen::Vector3i &id);        // 2.2ns
@@ -177,6 +190,7 @@ private:
 
   void publishMap();
   void publishMapInflate();
+  void showElevationMap();
 
   // get depth image and camera pose
   void depthPoseCallback(const sensor_msgs::msg::Image::ConstSharedPtr &img,
@@ -184,7 +198,10 @@ private:
   void extrinsicCallback(const nav_msgs::msg::Odometry::ConstSharedPtr &odom);
   void depthOdomCallback(const sensor_msgs::msg::Image::ConstSharedPtr &img,
                          const nav_msgs::msg::Odometry::ConstSharedPtr &odom);
-  void cloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr &img);
+  // void cloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr &img);
+  // 利用分割好的地面与非地面点云更新地图，地面点云用于更新高程，非地面点云用于更新占用状态，替换原有的cloudCallback
+  void groundCloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr &msg);
+  void obstacleCloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr &msg);
   void odomCallback(const nav_msgs::msg::Odometry::ConstSharedPtr &odom);
 
   // update occupancy by raycasting
@@ -226,7 +243,10 @@ private:
   SynchronizerImagePose sync_image_pose_;
   SynchronizerImageOdom sync_image_odom_;
 
-    rclcpp::Subscription<sensor_msgs::msg::PointCloud2>::SharedPtr indep_cloud_sub_;
+    // rclcpp::Subscription<sensor_msgs::msg::PointCloud2>::SharedPtr indep_cloud_sub_;
+    rclcpp::Subscription<sensor_msgs::msg::PointCloud2>::SharedPtr ground_cloud_sub_;
+  rclcpp::Subscription<sensor_msgs::msg::PointCloud2>::SharedPtr obstacle_cloud_sub_;
+
     rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr indep_odom_sub_, extrinsic_sub_;
     rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr map_pub_, map_inf_pub_;
     rclcpp::TimerBase::SharedPtr occ_timer_, vis_timer_, fading_timer_;
@@ -235,6 +255,9 @@ private:
   uniform_real_distribution<double> rand_noise_;
   normal_distribution<double> rand_noise2_;
   default_random_engine eng_;
+
+  std::shared_ptr<tf2_ros::Buffer> tf_buffer_;
+  std::shared_ptr<tf2_ros::TransformListener> tf_listener_;
 };
 
 /* ============================== definition of inline function
