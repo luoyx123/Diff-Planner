@@ -27,6 +27,9 @@ namespace diff_planner
     mondify_final_goal_ = nh->declare_parameter("fsm/mondify_final_goal", true);
     enable_stuck_detect_ = nh->declare_parameter("fsm/enable_stuck_detect", true);
     enable_astar_debug_viz_ = nh->declare_parameter("fsm/enable_astar_debug_viz", false);
+    enable_external_replan_trigger_ = nh->declare_parameter("fsm/enable_external_replan_trigger", true);
+    external_replan_min_interval_ = nh->declare_parameter("fsm/external_replan_min_interval", 0.2);
+    const std::string external_replan_topic = nh->declare_parameter("fsm/external_replan_topic", std::string("/tracking/replan"));
 
     waypoint_num_ = nh->declare_parameter("fsm/waypoint_num", -1);
     constexpr int kMaxWaypoints = 50;
@@ -68,6 +71,12 @@ namespace diff_planner
 
     odom_sub_ = nh->create_subscription<nav_msgs::msg::Odometry>("odom_world", 1, std::bind(&DiffReplanFSM::odometryCallback, this, std::placeholders::_1));
     mandatory_stop_sub_ = nh->create_subscription<std_msgs::msg::Empty>("mandatory_stop", 1, std::bind(&DiffReplanFSM::mandatoryStopCallback, this, std::placeholders::_1));
+    if (enable_external_replan_trigger_)
+    {
+      external_replan_sub_ = nh->create_subscription<std_msgs::msg::Empty>(
+          external_replan_topic, 10, std::bind(&DiffReplanFSM::externalReplanCallback, this, std::placeholders::_1));
+      RCLCPP_INFO(node_->get_logger(), "External replan trigger enabled: topic=%s", external_replan_topic.c_str());
+    }
 
     /* Use MINCO trajectory to minimize the message size in wireless communication */
     broadcast_ploytraj_pub_ = nh->create_publisher<traj_utils::msg::MINCOTraj>("planning/broadcast_traj_send", 10);
@@ -872,6 +881,42 @@ namespace diff_planner
     RCLCPP_ERROR(node_->get_logger(), "Received a mandatory stop command!");
     changeFSMExecState(EMERGENCY_STOP, "Mandatory Stop");
     enable_fail_safe_ = false;
+  }
+
+  void DiffReplanFSM::externalReplanCallback(const std_msgs::msg::Empty::SharedPtr msg)
+  {
+    (void)msg;
+    if (!enable_external_replan_trigger_)
+    {
+      return;
+    }
+
+    const double t_now = node_->now().seconds();
+    if (t_now - last_external_replan_time_ < std::max(0.0, external_replan_min_interval_))
+    {
+      return;
+    }
+    last_external_replan_time_ = t_now;
+
+    if (!have_odom_ || !have_target_ || mandatory_stop_)
+    {
+      return;
+    }
+
+    if (exec_state_ == EMERGENCY_STOP)
+    {
+      return;
+    }
+
+    if (exec_state_ == EXEC_TRAJ)
+    {
+      changeFSMExecState(REPLAN_TRAJ, "EXT_REPLAN_TOPIC");
+    }
+    else if (exec_state_ == WAIT_TARGET || exec_state_ == INIT)
+    {
+      have_trigger_ = true;
+      changeFSMExecState(GEN_NEW_TRAJ, "EXT_REPLAN_TOPIC");
+    }
   }
 
   void DiffReplanFSM::odometryCallback(const nav_msgs::msg::Odometry::ConstSharedPtr &msg)

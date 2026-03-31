@@ -80,6 +80,9 @@ namespace diff_planner
     bool mondify_final_goal_;
     bool enable_stuck_detect_; // Whether to enable stuck detection
     bool enable_astar_debug_viz_{false};
+    bool enable_external_replan_trigger_;
+    double external_replan_min_interval_;
+    double last_external_replan_time_{-1e9};
 
     bool have_trigger_, have_target_, have_odom_, have_new_target_, have_recv_pre_agent_, touch_goal_, mandatory_stop_;
     bool pending_replan_transition_{false};
@@ -101,6 +104,7 @@ namespace diff_planner
     rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr trigger_sub_;
     rclcpp::Subscription<traj_utils::msg::MINCOTraj>::SharedPtr broadcast_ploytraj_sub_;
     rclcpp::Subscription<std_msgs::msg::Empty>::SharedPtr mandatory_stop_sub_;
+    rclcpp::Subscription<std_msgs::msg::Empty>::SharedPtr external_replan_sub_;
     rclcpp::Publisher<traj_utils::msg::PolyTraj>::SharedPtr poly_traj_pub_;
     rclcpp::Publisher<traj_utils::msg::DataDisp>::SharedPtr data_disp_pub_;
     rclcpp::Publisher<traj_utils::msg::MINCOTraj>::SharedPtr broadcast_ploytraj_pub_;
@@ -131,6 +135,7 @@ namespace diff_planner
 
     /* input-output */
     void mandatoryStopCallback(const std_msgs::msg::Empty::SharedPtr msg);
+    void externalReplanCallback(const std_msgs::msg::Empty::SharedPtr msg);
     void odometryCallback(const nav_msgs::msg::Odometry::ConstSharedPtr &msg);
     void triggerCallback(const geometry_msgs::msg::PoseStamped::SharedPtr msg);
     void RecvBroadcastMINCOTrajCallback(const traj_utils::msg::MINCOTraj::ConstSharedPtr &msg);
