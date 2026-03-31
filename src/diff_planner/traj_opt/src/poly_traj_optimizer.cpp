@@ -81,8 +81,10 @@ namespace diff_planner
     // lbfgs_params.abs_curv_cond = 0;
     lbfgs_params.past = 3;
     lbfgs_params.delta = 1.0e-2;
+    int solve_round = 0;
     do
     {
+      ++solve_round;
       /* ---------- prepare ---------- */
       iter_num_ = 0;
       flag_force_return = false;
@@ -116,6 +118,7 @@ namespace diff_planner
         flag_force_return = false;
 
         /* double check: fine collision check */
+        CHK_RET fine_ret = CHK_RET::ERR;
         std::vector<std::pair<int, int>> segments_nouse;
         for (size_t i = 0; i < swarm_trajs_->size(); ++i)
         {
@@ -128,9 +131,10 @@ namespace diff_planner
             // If infeasible, flag for another optimization attempt
             flag_still_unsafe = true;
             restart_nums++;
+            ROS_WARN("[OPT_DEBUG] round=%d result=%d(%s): dynamic feasibility failed, restart=%d, cost=%.6f", solve_round, result, lbfgs::lbfgs_strerror(result), restart_nums, final_cost);
             PRINTF_COND("\033[32miter=%d,time(ms)=%5.3f, Dynamic feasibility failed, keep optimizing\n\033[0m", iter_num_, time_ms);
           }
-          else if (finelyCheckAndSetConstraintPoints(segments_nouse, jerkOpt_, false) == CHK_RET::OBS_FREE)
+          else if ((fine_ret = finelyCheckAndSetConstraintPoints(segments_nouse, jerkOpt_, false)) == CHK_RET::OBS_FREE)
           {
 
             flag_success = true;
@@ -141,6 +145,7 @@ namespace diff_planner
             // A not-blank return value means collision to obstales
             flag_still_unsafe = true;
             restart_nums++;
+            ROS_WARN("[OPT_DEBUG] round=%d result=%d(%s): fine check failed, chk_ret=%d, restart=%d, cost=%.6f", solve_round, result, lbfgs::lbfgs_strerror(result), static_cast<int>(fine_ret), restart_nums, final_cost);
             PRINTF_COND("\033[32miter=%d,time(ms)=%5.3f, fine check collided, keep optimizing\n\033[0m", iter_num_, time_ms);
           }
         }
@@ -149,6 +154,7 @@ namespace diff_planner
           PRINTF_COND("Swarm clearance not satisfied, keep optimizing. iter=%d,time(ms)=%5.3f, wei_swarm_mod_=%f\n", iter_num_, time_ms, wei_swarm_mod_);
           flag_still_unsafe = true;
           restart_nums++;
+          ROS_WARN("[OPT_DEBUG] round=%d result=%d(%s): swarm too close, restart=%d, wei_swarm_mod=%.3f, cost=%.6f", solve_round, result, lbfgs::lbfgs_strerror(result), restart_nums, wei_swarm_mod_, final_cost);
           wei_swarm_mod_ *= 2;
         }
       }
@@ -156,16 +162,23 @@ namespace diff_planner
       {
         flag_force_return = true;
         rebound_times++;
+        ROS_WARN("[OPT_DEBUG] round=%d result=%d(%s): canceled by callback, rebound_times=%d, force_stop_type=%d, cost=%.6f", solve_round, result, lbfgs::lbfgs_strerror(result), rebound_times, static_cast<int>(force_stop_type_), final_cost);
         PRINTF_COND("iter=%d, time(ms)=%f, rebound\n", iter_num_, time_ms);
       }
       else
       {
         PRINTF_COND("iter=%d, time(ms)=%f, error\n", iter_num_, time_ms);
+        ROS_WARN("[OPT_DEBUG] round=%d result=%d(%s): solver error, restart=%d, rebound=%d, force_stop_type=%d, cost=%.6f", solve_round, result, lbfgs::lbfgs_strerror(result), restart_nums, rebound_times, static_cast<int>(force_stop_type_), final_cost);
         ROS_WARN_COND(VERBOSE_OUTPUT, "Solver error. Return = %d, %s. Skip this planning.", result, lbfgs::lbfgs_strerror(result));
       }
 
-    } while ((flag_still_unsafe && restart_nums < 3) ||
+    } while ((flag_still_unsafe && restart_nums < std::max(1, max_restart_round_)) ||
              (flag_force_return && force_stop_type_ == STOP_FOR_REBOUND && rebound_times <= 20));
+
+    if (!flag_success)
+    {
+      ROS_WARN("[OPT_DEBUG] optimizeTrajectory failed after %d rounds. restart_nums=%d, rebound_times=%d, force_stop_type=%d", solve_round, restart_nums, rebound_times, static_cast<int>(force_stop_type_));
+    }
 
     return flag_success;
   }
@@ -377,6 +390,47 @@ namespace diff_planner
 
     /*** a star search ***/
     vector<vector<Eigen::Vector3d>> a_star_pathes;
+    auto losVisible = [this](const Eigen::Vector3d &a, const Eigen::Vector3d &b) -> bool
+    {
+      Eigen::Vector3d d = b - a;
+      const double dist = d.norm();
+      if (dist < 1e-6)
+        return true;
+      const double step = std::max(1e-3, grid_map_->getResolution() * 0.5);
+      const int n = std::max(1, static_cast<int>(std::ceil(dist / step)));
+      d /= dist;
+      for (int k = 0; k <= n; ++k)
+      {
+        Eigen::Vector3d p = a + d * (k * step);
+        if (grid_map_->getInflateOccupancy(p) != 0)
+          return false;
+      }
+      return true;
+    };
+    auto losDownsample = [&losVisible](const vector<Eigen::Vector3d> &path) -> vector<Eigen::Vector3d>
+    {
+      if (path.size() <= 2)
+        return path;
+      vector<Eigen::Vector3d> out;
+      out.reserve(path.size());
+      int curr = 0;
+      out.push_back(path.front());
+      while (curr < static_cast<int>(path.size()) - 1)
+      {
+        int vis = curr + 1;
+        for (int i = static_cast<int>(path.size()) - 1; i > curr + 1; --i)
+        {
+          if (losVisible(path[curr], path[i]))
+          {
+            vis = i;
+            break;
+          }
+        }
+        out.push_back(path[vis]);
+        curr = vis;
+      }
+      return out;
+    };
     for (size_t i = 0; i < segment_ids.size(); ++i)
     {
       // Search from back to head
@@ -410,6 +464,40 @@ namespace diff_planner
       }
       else
       {
+        bool recovered = false;
+        if (enable_astar_recover_)
+        {
+          const int max_expand = std::max(0, astar_recover_max_expand_);
+          for (int e = 1; e <= max_expand && !recovered; ++e)
+          {
+            int in_try = std::min(in_idx + e, static_cast<int>(init_points.cols()) - 1);
+            int out_try = std::max(out_idx - e, 0);
+            if (in_try <= out_try)
+              continue;
+            Eigen::Vector3d in2(init_points.col(in_try)), out2(init_points.col(out_try));
+            ASTAR_RET ret2 = a_star_->AstarSearch(grid_map_->getResolution(), in2, out2);
+            if (ret2 == ASTAR_RET::SUCCESS)
+            {
+              auto recovered_path = a_star_->getPath();
+              if (astar_recover_los_downsample_)
+              {
+                auto pruned_path = losDownsample(recovered_path);
+                if (pruned_path.size() >= 2)
+                  recovered_path = pruned_path;
+              }
+              a_star_pathes.push_back(recovered_path);
+              segment_ids[i].second = in_try;
+              segment_ids[i].first = out_try;
+              recovered = true;
+              ROS_WARN("A* recover success. seg=%zu, expand=%d, los_downsample=%d", i, e, astar_recover_los_downsample_ ? 1 : 0);
+            }
+          }
+        }
+        if (recovered)
+        {
+          continue;
+        }
+
         ROS_WARN_COND(VERBOSE_OUTPUT, "A-star error, force return!");
         ROS_WARN("finelyCheck A-star error (ret: %d), segment %zu/%zu, force return is canceled, we just skip this segment.", (int)ret, i, segment_ids.size());
         segment_ids.erase(segment_ids.begin() + i);
@@ -727,6 +815,47 @@ namespace diff_planner
     if (flag_new_obs_valid)
     {
       vector<vector<Eigen::Vector3d>> a_star_pathes;
+      auto losVisible = [this](const Eigen::Vector3d &a, const Eigen::Vector3d &b) -> bool
+      {
+        Eigen::Vector3d d = b - a;
+        const double dist = d.norm();
+        if (dist < 1e-6)
+          return true;
+        const double step = std::max(1e-3, grid_map_->getResolution() * 0.5);
+        const int n = std::max(1, static_cast<int>(std::ceil(dist / step)));
+        d /= dist;
+        for (int k = 0; k <= n; ++k)
+        {
+          Eigen::Vector3d p = a + d * (k * step);
+          if (grid_map_->getInflateOccupancy(p) != 0)
+            return false;
+        }
+        return true;
+      };
+      auto losDownsample = [&losVisible](const vector<Eigen::Vector3d> &path) -> vector<Eigen::Vector3d>
+      {
+        if (path.size() <= 2)
+          return path;
+        vector<Eigen::Vector3d> out;
+        out.reserve(path.size());
+        int curr = 0;
+        out.push_back(path.front());
+        while (curr < static_cast<int>(path.size()) - 1)
+        {
+          int vis = curr + 1;
+          for (int i = static_cast<int>(path.size()) - 1; i > curr + 1; --i)
+          {
+            if (losVisible(path[curr], path[i]))
+            {
+              vis = i;
+              break;
+            }
+          }
+          out.push_back(path[vis]);
+          curr = vis;
+        }
+        return out;
+      };
       for (size_t i = 0; i < segment_ids.size(); ++i)
       {
         int in_idx = segment_ids[i].second;
@@ -757,6 +886,40 @@ namespace diff_planner
         }
         else
         {
+          bool recovered = false;
+          if (enable_astar_recover_)
+          {
+            const int max_expand = std::max(0, astar_recover_max_expand_);
+            for (int e = 1; e <= max_expand && !recovered; ++e)
+            {
+              int in_try = std::min(in_idx + e, static_cast<int>(cps_.points.cols()) - 1);
+              int out_try = std::max(out_idx - e, 0);
+              if (in_try <= out_try)
+                continue;
+              Eigen::Vector3d in2(cps_.points.col(in_try)), out2(cps_.points.col(out_try));
+              ASTAR_RET ret2 = a_star_->AstarSearch(grid_map_->getResolution(), in2, out2);
+              if (ret2 == ASTAR_RET::SUCCESS)
+              {
+                auto recovered_path = a_star_->getPath();
+                if (astar_recover_los_downsample_)
+                {
+                  auto pruned_path = losDownsample(recovered_path);
+                  if (pruned_path.size() >= 2)
+                    recovered_path = pruned_path;
+                }
+                a_star_pathes.push_back(recovered_path);
+                segment_ids[i].second = in_try;
+                segment_ids[i].first = out_try;
+                recovered = true;
+                ROS_WARN("A* rebound recover success. seg=%zu, expand=%d, los_downsample=%d", i, e, astar_recover_los_downsample_ ? 1 : 0);
+              }
+            }
+          }
+          if (recovered)
+          {
+            continue;
+          }
+
           ROS_ERROR_COND(VERBOSE_OUTPUT, "A-star error");
           segment_ids.erase(segment_ids.begin() + i);
           --i;
@@ -1277,7 +1440,7 @@ namespace diff_planner
 
     Eigen::VectorXd gradT(opt->piece_num_);
     double smoo_cost = 0, time_cost = 0;
-    Eigen::VectorXd obs_swarm_feas_qvar_costs(4);
+    Eigen::VectorXd obs_swarm_feas_qvar_costs(5);
 
     opt->VirtualT2RealT(t, T); // Unbounded virtual time to real time
 
@@ -1369,8 +1532,8 @@ namespace diff_planner
     //
     int N = gdT.size();
     Eigen::Vector3d pos, vel, acc, jer, sna;
-    Eigen::Vector3d gradp, gradv, grada, gradj;
-    double costp, costv, costa, costj;
+    Eigen::Vector3d gradp, gradv, grada, gradj, gradv_yaw, grada_yaw;
+    double costp, costv, costa, costj, costyaw;
     Eigen::Matrix<double, 6, 1> beta0, beta1, beta2, beta3, beta4;
     double s1, s2, s3, s4, s5;
     double step, alpha;
@@ -1471,6 +1634,19 @@ namespace diff_planner
           jerkOpt_.get_gdC().block<6, 3>(i * 6, 0) += omg * step * gradViolaJc;
           gdT(i) += omg * (costj / K + step * gradViolaJt);
           costs(2) += omg * step * costj;
+        }
+
+        if (feasibilityGradCostYawRate(vel, acc, gradv_yaw, grada_yaw, costyaw))
+        {
+          gradv_yaw(2) = 0.0;
+          grada_yaw(2) = 0.0;
+          gradViolaVc = beta1 * gradv_yaw.transpose();
+          gradViolaAc = beta2 * grada_yaw.transpose();
+          gradViolaVt = alpha * gradv_yaw.transpose() * acc;
+          gradViolaAt = alpha * grada_yaw.transpose() * jer;
+          jerkOpt_.get_gdC().block<6, 3>(i * 6, 0) += omg * step * (gradViolaVc + gradViolaAc);
+          gdT(i) += omg * (costyaw / K + step * (gradViolaVt + gradViolaAt));
+          costs(4) += omg * step * costyaw;
         }
 
         // printf("L\n");
@@ -1691,6 +1867,59 @@ namespace diff_planner
     return false;
   }
 
+  bool PolyTrajOptimizer::feasibilityGradCostYawRate(const Eigen::Vector3d &v,
+                                                     const Eigen::Vector3d &a,
+                                                     Eigen::Vector3d &gradv,
+                                                     Eigen::Vector3d &grada,
+                                                     double &costyaw)
+  {
+    // omega = (vx * ay - vy * ax) / (vx^2 + vy^2)
+    // Penalize only when |omega| exceeds max_yaw_rate_.
+    const double vx = v(0), vy = v(1);
+    const double ax = a(0), ay = a(1);
+    const double v2 = vx * vx + vy * vy;
+
+    gradv.setZero();
+    grada.setZero();
+    costyaw = 0.0;
+
+    if (wei_yaw_rate_ <= 1e-9 || max_yaw_rate_ <= 1e-9)
+    {
+      return false;
+    }
+
+    // Near zero speed: yaw-rate concept becomes ill-conditioned, skip penalty.
+    if (v2 < 0.04)
+    {
+      return false;
+    }
+
+    const double q = v2 + std::max(1e-6, yaw_rate_eps_);
+    const double cross = vx * ay - vy * ax;
+    const double omega = cross / q;
+    const double pen = omega * omega - max_yaw_rate_ * max_yaw_rate_;
+
+    if (pen <= 0.0)
+    {
+      return false;
+    }
+
+    costyaw = wei_yaw_rate_ * pen * pen * pen;
+    const double dcost_domega = wei_yaw_rate_ * 6.0 * pen * pen * omega;
+    const double q2 = q * q;
+
+    const double domega_dvx = (ay * q - cross * 2.0 * vx) / q2;
+    const double domega_dvy = (-ax * q - cross * 2.0 * vy) / q2;
+    const double domega_dax = -vy / q;
+    const double domega_day = vx / q;
+
+    gradv(0) = dcost_domega * domega_dvx;
+    gradv(1) = dcost_domega * domega_dvy;
+    grada(0) = dcost_domega * domega_dax;
+    grada(1) = dcost_domega * domega_day;
+    return true;
+  }
+
   void PolyTrajOptimizer::distanceSqrVarianceWithGradCost2p(const Eigen::MatrixXd &ps,
                                                             Eigen::MatrixXd &gdp,
                                                             double &var)
@@ -1757,6 +1986,7 @@ namespace diff_planner
     wei_obs_soft_ = nh->declare_parameter("optimization/weight_obstacle_soft", -1.0);
     wei_swarm_ = nh->declare_parameter("optimization/weight_swarm", -1.0);
     wei_feas_ = nh->declare_parameter("optimization/weight_feasibility", -1.0);
+    wei_yaw_rate_ = nh->declare_parameter("optimization/weight_yaw_rate", 0.0);
     wei_sqrvar_ = nh->declare_parameter("optimization/weight_sqrvariance", -1.0);
     wei_time_ = nh->declare_parameter("optimization/weight_time", -1.0);
     obs_clearance_ = nh->declare_parameter("optimization/obstacle_clearance", -1.0);
@@ -1767,6 +1997,12 @@ namespace diff_planner
     max_acc_ = nh->declare_parameter("optimization/max_acc", -1.0);
     acc_tolerance_ = nh->declare_parameter("optimization/acc_tolerance", -1.0);
     max_jer_ = nh->declare_parameter("optimization/max_jer", -1.0);
+    max_yaw_rate_ = nh->declare_parameter("optimization/max_yaw_rate", 0.8);
+    yaw_rate_eps_ = nh->declare_parameter("optimization/yaw_rate_eps", 0.05);
+    enable_astar_recover_ = nh->declare_parameter("optimization/enable_astar_recover", true);
+    astar_recover_max_expand_ = nh->declare_parameter("optimization/astar_recover_max_expand", 8);
+    astar_recover_los_downsample_ = nh->declare_parameter("optimization/astar_recover_los_downsample", true);
+    max_restart_round_ = nh->declare_parameter("optimization/max_restart_round", 6);
   }
 
   void PolyTrajOptimizer::setEnvironment(const GridMap::Ptr &map)

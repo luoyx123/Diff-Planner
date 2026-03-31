@@ -129,6 +129,7 @@
         <param name="optimization/weight_obstacle_soft" value="5000.0" type="double"/>
         <param name="optimization/weight_swarm" value="10000.0" type="double"/>
         <param name="optimization/weight_feasibility" value="10000.0" type="double"/>
+        <param name="optimization/weight_yaw_rate" value="500.0" type="double"/>
         <param name="optimization/weight_sqrvariance" value="10000.0" type="double"/>
         <param name="optimization/weight_time" value="10.0" type="double"/>
         <param name="optimization/obstacle_clearance" value="0.1" type="double"/>
@@ -139,6 +140,12 @@
         <param name="optimization/max_acc" value="$(arg max_acc)" type="double"/>
         <param name="optimization/acc_tolerance" value="1.0" type="double"/>
         <param name="optimization/max_jer" value="$(arg max_jer)" type="double"/>
+        <param name="optimization/max_yaw_rate" value="0.8" type="double"/>
+        <param name="optimization/yaw_rate_eps" value="0.05" type="double"/>
+        <param name="optimization/enable_astar_recover" value="true" type="bool"/>
+        <param name="optimization/astar_recover_max_expand" value="8" type="int"/>
+        <param name="optimization/astar_recover_los_downsample" value="true" type="bool"/>
+        <param name="optimization/max_restart_round" value="6" type="int"/>
         <param name="optimization/record_opt" value="true"/>
     </node>
 </launch>

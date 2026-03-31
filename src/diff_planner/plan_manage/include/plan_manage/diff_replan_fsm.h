@@ -81,6 +81,8 @@ namespace diff_planner
     bool enable_stuck_detect_; // Whether to enable stuck detection
 
     bool have_trigger_, have_target_, have_odom_, have_new_target_, have_recv_pre_agent_, touch_goal_, mandatory_stop_;
+    bool pending_replan_transition_{false};
+    double pending_replan_deadline_{0.0};
     FSM_EXEC_STATE exec_state_;
     int continously_called_times_{0};
 

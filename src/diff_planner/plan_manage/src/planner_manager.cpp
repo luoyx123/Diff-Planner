@@ -291,10 +291,14 @@ namespace diff_planner
       //   return false;
       // }
 
-      const bool has_valid_global_ref =
+        // 是否存在可用的全局参考轨迹：
+        // 1) duration 要大于极小阈值（不是空轨迹）
+        // 2) global_start_time 要有效（避免未初始化时间戳）
+        const bool has_valid_global_ref =
           traj_.global_traj.duration > 1e-3 &&
           traj_.global_traj.global_start_time > 1e-6;
 
+        // 先用起终点直线距离估一个基础段数，后续若有全局参考会再按弧长重估。
       int piece_nums = std::max(2, static_cast<int>(std::round((start_pt_planar - local_target_pt_planar).norm() / pp_.polyTraj_piece_length)));
       Eigen::MatrixXd innerPs;
 
@@ -311,42 +315,56 @@ namespace diff_planner
       }
       else
       {
-        // Build a robust time window on global trajectory and clamp to valid range.
+        // 在全局轨迹坐标系中构造采样时间窗 [t_s, t_e]：
+        // 这里统一转换为“相对 global_start_time 的本地时间”，便于后续 getPos(t)。
         double t_s = traj_.global_traj.last_glb_t_of_lc_tgt - traj_.global_traj.global_start_time;
         double t_e = traj_.global_traj.glb_t_of_lc_tgt - traj_.global_traj.global_start_time;
         const double traj_dur = traj_.global_traj.duration;
 
+        // 关键保护 1：把时间窗强制夹紧到 [0, traj_dur]。
+        // 防止因为时钟漂移/状态切换导致 t_s、t_e 越界，从而采样出非法点。
         t_s = std::clamp(t_s, 0.0, traj_dur);
         t_e = std::clamp(t_e, 0.0, traj_dur);
+
+        // 关键保护 2：若时间窗退化（t_e <= t_s），先给一个最小窗口(0.5s)尝试恢复。
         if (t_e <= t_s)
         {
           t_e = std::min(traj_dur, t_s + 0.5);
         }
+
+        // 关键保护 3：若仍退化（例如 traj_dur 本身很小），直接回退到整段全局轨迹。
+        // 这样一定能保证后续 dt、采样点数量是可计算的。
         if (t_e <= t_s)
         {
           t_s = 0.0;
           t_e = traj_dur;
         }
 
-        // Estimate arc length along global trajectory to allocate enough piece count.
+        // 用时间窗内的轨迹弧长估计 piece_nums：
+        // 相比“直线距离估段数”，弧长能反映弯道复杂度，避免控制点自由度不足。
         double arc_len = 0.0;
         Eigen::Vector3d last_p = start_pt_planar;
         constexpr double kArcSampleDt = 0.1;
         for (double t = t_s; t <= t_e + 1e-6; t += kArcSampleDt)
         {
+          // 再次 min(t, traj_dur) 是保险做法，避免浮点累加误差越过末端。
           Eigen::Vector3d p = traj_.global_traj.traj.getPos(std::min(t, traj_dur));
           p(2) = 0.0;
           arc_len += (p - last_p).norm();
           last_p = p;
         }
+        // 把“采样终点到局部目标”的尾段也计入长度，避免末端低估。
         arc_len += (local_target_pt_planar - last_p).norm();
 
         piece_nums = std::max(2, static_cast<int>(std::round(arc_len / pp_.polyTraj_piece_length)));
         innerPs.resize(3, piece_nums - 1);
 
+        // 在 [t_s, t_e] 等间隔抽取内部控制点：
+        // 注意 piece_nums 段对应 piece_nums-1 个内部点。
         const double dt = (t_e - t_s) / static_cast<double>(piece_nums);
         for (int i = 0; i < piece_nums - 1; ++i)
         {
+          // 这里同样做 clamp，保证每个采样时刻都在有效轨迹范围内。
           const double t = std::clamp(t_s + (i + 1) * dt, 0.0, traj_dur);
           innerPs.col(i) = traj_.global_traj.traj.getPos(t);
           innerPs(2, i) = 0.0;

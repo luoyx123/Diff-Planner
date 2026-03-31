@@ -98,10 +98,16 @@ namespace diff_planner
     double wei_obs_, wei_obs_soft_;                               // obstacle weight
     double wei_swarm_, wei_swarm_mod_;                            // swarm weight
     double wei_feas_;                                             // feasibility weight
+    double wei_yaw_rate_;                                         // yaw-rate feasibility weight
     double wei_sqrvar_;                                           // squared variance weight
     double wei_time_;                                             // time weight
     double obs_clearance_, obs_clearance_soft_, swarm_clearance_; // safe distance
-    double max_vel_, max_acc_, max_jer_, vel_tolerance_, acc_tolerance_;                          // dynamic limits
+    double max_vel_, max_acc_, max_jer_, max_yaw_rate_, vel_tolerance_, acc_tolerance_; // dynamic limits
+    double yaw_rate_eps_;                                          // avoid division by near-zero speed
+    bool enable_astar_recover_;                                    // enable endpoint expansion re-search on A* failure
+    int astar_recover_max_expand_;                                 // max endpoint expansion steps per side
+    bool astar_recover_los_downsample_;                            // simplify recovered A* path for stable constraints
+    int max_restart_round_;                                         // max retry rounds after unsafe fine-check
 
     double t_now_;
 
@@ -207,6 +213,12 @@ namespace diff_planner
     bool feasibilityGradCostJ(const Eigen::Vector3d &j,
                               Eigen::Vector3d &gradj,
                               double &costj);
+
+    bool feasibilityGradCostYawRate(const Eigen::Vector3d &v,
+                    const Eigen::Vector3d &a,
+                    Eigen::Vector3d &gradv,
+                    Eigen::Vector3d &grada,
+                    double &costyaw);
 
     void distanceSqrVarianceWithGradCost2p(const Eigen::MatrixXd &ps,
                                            Eigen::MatrixXd &gdp,

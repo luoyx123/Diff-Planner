@@ -108,6 +108,20 @@ namespace diff_planner
     std_msgs::msg::Empty heartbeat_msg;
     heartbeat_pub_->publish(heartbeat_msg);
 
+    if (pending_replan_transition_)
+    {
+      if (exec_state_ == EXEC_TRAJ)
+      {
+        pending_replan_transition_ = false;
+        changeFSMExecState(REPLAN_TRAJ, "TRIG_WAIT");
+      }
+      else if (node_->now().seconds() > pending_replan_deadline_)
+      {
+        pending_replan_transition_ = false;
+        RCLCPP_WARN(node_->get_logger(), "Timeout waiting for state to change to EXEC_TRAJ.");
+      }
+    }
+
     static int fsm_num = 0;
     fsm_num++;
     if (fsm_num == 500)
@@ -738,19 +752,10 @@ namespace diff_planner
       /*** FSM ***/
       if (exec_state_ != WAIT_TARGET && flag_2replan && exec_state_ != EMERGENCY_STOP)
       {
-        rclcpp::Time start_time = node_->now();
-        const double timeout_s = 0.5;
-        while (exec_state_ != EXEC_TRAJ)
-        {
-          rclcpp::spin_some(node_);
-          rclcpp::sleep_for(std::chrono::milliseconds(1));
-          if ((node_->now() - start_time).seconds() > timeout_s)
-          {
-            RCLCPP_WARN(node_->get_logger(), "Timeout waiting for state to change to EXEC_TRAJ.");
-            return false; 
-          }
-        }
-        changeFSMExecState(REPLAN_TRAJ, "TRIG");
+        // Preserve wait semantics without nested spin_some(node_):
+        // schedule a short wait until FSM naturally reaches EXEC_TRAJ, then switch to REPLAN_TRAJ.
+        pending_replan_transition_ = true;
+        pending_replan_deadline_ = node_->now().seconds() + 0.5;
       }
       else if(exec_state_ == EMERGENCY_STOP)
       {
