@@ -652,6 +652,7 @@ namespace diff_planner
 
     bool DiffReplanFSM::planNextWaypoint(const Eigen::Vector3d next_wp, bool flag_2replan)
   {
+    RCLCPP_INFO(node_->get_logger(), "[DEBUG] planNextWaypoint Start");
     bool success = false;
     Eigen::Vector3d planar_wp = next_wp;
     planar_wp(2) = 0.0;
@@ -659,11 +660,62 @@ namespace diff_planner
     Eigen::Vector3d odom_vel_planar = odom_vel_;
     odom_pos_planar(2) = 0.0;
     odom_vel_planar(2) = 0.0;
-    std::vector<Eigen::Vector3d> one_pt_wps;
-    one_pt_wps.push_back(planar_wp);
+
+    // =======================================================
+    // [架构升级 1]：A* 领航，找出拓扑安全的 2D 走廊骨架
+    // =======================================================
+    double step_size = planner_manager_->grid_map_->getResolution(); 
+    
+    RCLCPP_INFO(node_->get_logger(), "[DEBUG] Starting A* search");
+    int astar_ret = planner_manager_->a_star_->AstarSearch(step_size, odom_pos_planar, planar_wp);
+    RCLCPP_INFO(node_->get_logger(), "[DEBUG] A* Search finished. ret=%d", astar_ret);
+    
+    if (astar_ret != ASTAR_RET::SUCCESS) 
+    {
+        RCLCPP_ERROR(node_->get_logger(), "A* Front-end failed! Target is unreachable or inside an obstacle.");
+        return false; 
+    }
+
+    std::vector<Eigen::Vector3d> astar_path = planner_manager_->a_star_->getPath();
+    RCLCPP_INFO(node_->get_logger(), "[DEBUG] A* returned %zu points", astar_path.size());
+    // 视线剪枝
+    std::vector<Eigen::Vector3d> waypoints = planner_manager_->pruneAstarPath(astar_path);
+    if (waypoints.empty())
+    {
+      RCLCPP_ERROR(node_->get_logger(), "planGlobalTrajWaypoints got empty waypoints after pruning.");
+      return false;
+    }
+    // =======================================================
+    // [架构升级 2]：关键航点降采样 (Waypoint Extraction)
+    // 绝对不能把 A* 的几百个点全塞给 MinJerk，必须降采样。
+    // =======================================================
+    // double sample_dist = 0.8; 
+    // Eigen::Vector3d last_added_pt = odom_pos_planar;
+
+    // if (astar_path.size() > 2)
+    // {
+    //     for (size_t i = 1; i < astar_path.size() - 1; ++i) 
+    //     {
+    //         if ((astar_path[i] - last_added_pt).norm() > sample_dist) 
+    //         {
+    //             waypoints.push_back(astar_path[i]);
+    //             last_added_pt = astar_path[i];
+    //         }
+    //     }
+    // }
+    // waypoints.push_back(planar_wp);
+    // RCLCPP_INFO(node_->get_logger(), "[DEBUG] waypoints size after downsample: %zu", waypoints.size());
+    
+
+    // =======================================================
+    // [架构升级 3]：将带有避障拓扑的 waypoints 喂给全局规划器
+    // =======================================================
+    RCLCPP_INFO(node_->get_logger(), "[DEBUG] Calling planGlobalTrajWaypoints");
     success = planner_manager_->planGlobalTrajWaypoints(
         odom_pos_planar, odom_vel_planar, Eigen::Vector3d::Zero(),
-        one_pt_wps, Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero());
+        waypoints, Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero());
+    RCLCPP_INFO(node_->get_logger(), "[DEBUG] Return from planGlobalTrajWaypoints: %d", success);
+
     // visualization_->displayGoalPoint(next_wp, Eigen::Vector4d(0, 0.5, 0.5, 1), 0.3, 0);
     if (success)
     {

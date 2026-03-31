@@ -194,6 +194,12 @@ ASTAR_RET AStar::AstarSearch(const double step_size, Vector3d start_pt, Vector3d
         current = openSet_.top();
         openSet_.pop();
 
+        // Skip stale entries caused by re-inserting improved nodes.
+        if (current->state == GridNode::CLOSEDSET)
+        {
+            continue;
+        }
+
         // if ( num_iter < 10000 )
         //     cout << "current=" << current->index.transpose() << endl;
 
@@ -276,6 +282,8 @@ ASTAR_RET AStar::AstarSearch(const double step_size, Vector3d start_pt, Vector3d
                     neighborPtr->cameFrom = current;
                     neighborPtr->gScore = tentative_gScore;
                     neighborPtr->fScore = tentative_gScore + getHeu(neighborPtr, endPtr);
+                    // std::priority_queue has no decrease-key; push again with updated score.
+                    openSet_.push(neighborPtr);
                 }
             }
         const auto time_2 = std::chrono::steady_clock::now();

@@ -238,7 +238,7 @@ Visualization Manager:
               Enabled: true
               Name: optimal_list
               Namespaces:
-                "": true
+                {}
               Topic:
                 Depth: 5
                 Durability Policy: Volatile
@@ -251,7 +251,7 @@ Visualization Manager:
               Enabled: true
               Name: a_star
               Namespaces:
-                {}
+                "": true
               Topic:
                 Depth: 5
                 Durability Policy: Volatile
@@ -259,6 +259,19 @@ Visualization Manager:
                 History Policy: Keep Last
                 Reliability Policy: Reliable
                 Value: /a_star_list
+              Value: true
+            - Class: rviz_default_plugins/Marker
+              Enabled: true
+              Name: failed_list
+              Namespaces:
+                {}
+              Topic:
+                Depth: 5
+                Durability Policy: Volatile
+                Filter size: 10
+                History Policy: Keep Last
+                Reliability Policy: Reliable
+                Value: /failed_list
               Value: true
             - Alpha: 1
               Axes Length: 1
@@ -350,7 +363,7 @@ Visualization Manager:
   Views:
     Current:
       Class: rviz_default_plugins/Orbit
-      Distance: 12.129573822021484
+      Distance: 11.281037330627441
       Enable Stereo Rendering:
         Stereo Eye Separation: 0.05999999865889549
         Stereo Focal Distance: 1
@@ -365,10 +378,10 @@ Visualization Manager:
       Invert Z Axis: false
       Name: Current View
       Near Clip Distance: 0.009999999776482582
-      Pitch: 1.4097964763641357
+      Pitch: 1.449796438217163
       Target Frame: <Fixed Frame>
       Value: Orbit (rviz)
-      Yaw: 2.285421133041382
+      Yaw: 2.2354204654693604
     Saved: ~
 Window Geometry:
   Displays:

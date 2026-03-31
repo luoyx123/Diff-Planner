@@ -5,6 +5,7 @@
 
 #include <optimizer/poly_traj_optimizer.h>
 #include <traj_utils/msg/data_disp.hpp>
+#include <path_searching/dyn_a_star.h>
 #include <plan_env/grid_map.h>
 #include <traj_utils/plan_container.hpp>
 #include <rclcpp/rclcpp.hpp>
@@ -42,6 +43,8 @@ namespace diff_planner
         const Eigen::Vector3d &start_pos, const Eigen::Vector3d &start_vel,
         const Eigen::Vector3d &start_acc, const std::vector<Eigen::Vector3d> &waypoints,
         const Eigen::Vector3d &end_vel, const Eigen::Vector3d &end_acc);
+    std::vector<Eigen::Vector3d> pruneAstarPath(const std::vector<Eigen::Vector3d> &astar_path);
+    bool isLineOfSightFree(const Eigen::Vector3d &p1, const Eigen::Vector3d &p2);
     void getLocalTarget(
         const double planning_horizen,
         const Eigen::Vector3d &start_pt, const Eigen::Vector3d &global_end_pt,
@@ -57,6 +60,7 @@ namespace diff_planner
     PlanParameters pp_;
     GridMap::Ptr grid_map_;
     TrajContainer traj_;
+    AStar::Ptr a_star_;
 
   private:
     rclcpp::Node::SharedPtr node_;

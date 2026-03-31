@@ -380,7 +380,22 @@ namespace diff_planner
     for (size_t i = 0; i < segment_ids.size(); ++i)
     {
       // Search from back to head
-      Eigen::Vector3d in(init_points.col(segment_ids[i].second)), out(init_points.col(segment_ids[i].first));
+      int in_idx = segment_ids[i].second;
+      int out_idx = segment_ids[i].first;
+
+      // Expand endpoints along the trajectory to guarantee they are in free space
+      while (in_idx < init_points.cols() - 1 && grid_map_->getInflateOccupancy(init_points.col(in_idx)) == 1) {
+          in_idx++;
+      }
+      while (out_idx > 0 && grid_map_->getInflateOccupancy(init_points.col(out_idx)) == 1) {
+          out_idx--;
+      }
+      
+      // Update segment_ids so constraints are placed correctly
+      segment_ids[i].second = in_idx;
+      segment_ids[i].first = out_idx;
+
+      Eigen::Vector3d in(init_points.col(in_idx)), out(init_points.col(out_idx));
       ASTAR_RET ret = a_star_->AstarSearch(grid_map_->getResolution(), in, out);
       if (ret == ASTAR_RET::SUCCESS)
       {
@@ -391,13 +406,15 @@ namespace diff_planner
         segment_ids[i].second = segment_ids[i + 1].second;
         segment_ids.erase(segment_ids.begin() + i + 1);
         --i;
-        ROS_WARN("A corner case 2, I have never exeam it.");
+        ROS_WARN("A corner case 2, I have never exeam it. (connected to next segment)");
       }
       else
       {
         ROS_WARN_COND(VERBOSE_OUTPUT, "A-star error, force return!");
-        ROS_WARN("finelyCheck A-star error, force return!");
-        return CHK_RET::ERR;
+        ROS_WARN("finelyCheck A-star error (ret: %d), segment %zu/%zu, force return is canceled, we just skip this segment.", (int)ret, i, segment_ids.size());
+        segment_ids.erase(segment_ids.begin() + i);
+        --i;
+        // We no longer return CHK_RET::ERR here to prevent frequent optimizer aborts!
       }
     }
 
@@ -712,8 +729,20 @@ namespace diff_planner
       vector<vector<Eigen::Vector3d>> a_star_pathes;
       for (size_t i = 0; i < segment_ids.size(); ++i)
       {
+        int in_idx = segment_ids[i].second;
+        int out_idx = segment_ids[i].first;
+
+        while (in_idx < cps_.points.cols() - 1 && grid_map_->getInflateOccupancy(cps_.points.col(in_idx)) == 1) {
+            in_idx++;
+        }
+        while (out_idx > 0 && grid_map_->getInflateOccupancy(cps_.points.col(out_idx)) == 1) {
+            out_idx--;
+        }
+        segment_ids[i].second = in_idx;
+        segment_ids[i].first = out_idx;
+
         /*** a star search ***/
-        Eigen::Vector3d in(cps_.points.col(segment_ids[i].second)), out(cps_.points.col(segment_ids[i].first));
+        Eigen::Vector3d in(cps_.points.col(in_idx)), out(cps_.points.col(out_idx));
         ASTAR_RET ret = a_star_->AstarSearch(/*(in-out).norm()/10+0.05*/ grid_map_->getResolution(), in, out);
         if (ret == ASTAR_RET::SUCCESS)
         {

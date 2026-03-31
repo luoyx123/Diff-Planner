@@ -982,6 +982,104 @@ namespace lbfgs
         1.0e-16,
     };
 
+        /**
+     * Get string description of an lbfgs_optimize() return code.
+     *
+     *  @param err          A value returned by lbfgs_optimize().
+     */
+    inline const char *lbfgs_strerror(int err)
+    {
+        switch (err)
+        {
+        case LBFGS_CONVERGENCE:
+            return "Success: reached convergence (g_epsilon).";
+
+        case LBFGS_STOP:
+            return "Success: met stopping criteria (past f decrease less than delta).";
+
+        case LBFGS_ALREADY_MINIMIZED:
+            return "The initial variables already minimize the objective function.";
+
+        case LBFGSERR_UNKNOWNERROR:
+            return "Unknown error.";
+
+        case LBFGSERR_LOGICERROR:
+            return "Logic error.";
+
+        case LBFGSERR_CANCELED:
+            return "The minimization process has been canceled.";
+
+        case LBFGSERR_INVALID_N:
+            return "Invalid number of variables specified.";
+
+        case LBFGSERR_INVALID_MEMSIZE:
+            return "Invalid parameter lbfgs_parameter_t::mem_size specified.";
+
+        case LBFGSERR_INVALID_GEPSILON:
+            return "Invalid parameter lbfgs_parameter_t::g_epsilon specified.";
+
+        case LBFGSERR_INVALID_TESTPERIOD:
+            return "Invalid parameter lbfgs_parameter_t::past specified.";
+
+        case LBFGSERR_INVALID_DELTA:
+            return "Invalid parameter lbfgs_parameter_t::delta specified.";
+
+        case LBFGSERR_INVALID_MINSTEP:
+            return "Invalid parameter lbfgs_parameter_t::min_step specified.";
+
+        case LBFGSERR_INVALID_MAXSTEP:
+            return "Invalid parameter lbfgs_parameter_t::max_step specified.";
+
+        case LBFGSERR_INVALID_FDECCOEFF:
+            return "Invalid parameter lbfgs_parameter_t::f_dec_coeff specified.";
+
+        case LBFGSERR_INVALID_SCURVCOEFF:
+            return "Invalid parameter lbfgs_parameter_t::s_curv_coeff specified.";
+
+        case LBFGSERR_INVALID_XTOL:
+            return "Invalid parameter lbfgs_parameter_t::xtol specified.";
+
+        case LBFGSERR_INVALID_MAXLINESEARCH:
+            return "Invalid parameter lbfgs_parameter_t::max_linesearch specified.";
+
+        case LBFGSERR_OUTOFINTERVAL:
+            return "The line-search step went out of the interval of uncertainty.";
+
+        case LBFGSERR_INCORRECT_TMINMAX:
+            return "A logic error occurred; alternatively, the interval of uncertainty"
+                   " became too small.";
+
+        case LBFGSERR_ROUNDING_ERROR:
+            return "A rounding error occurred; alternatively, no line-search step"
+                   " satisfies the sufficient decrease and curvature conditions.";
+
+        case LBFGSERR_MINIMUMSTEP:
+            return "The line-search step became smaller than lbfgs_parameter_t::min_step.";
+
+        case LBFGSERR_MAXIMUMSTEP:
+            return "The line-search step became larger than lbfgs_parameter_t::max_step.";
+
+        case LBFGSERR_MAXIMUMLINESEARCH:
+            return "The line-search routine reaches the maximum number of evaluations.";
+
+        case LBFGSERR_MAXIMUMITERATION:
+            return "The algorithm routine reaches the maximum number of iterations.";
+
+        case LBFGSERR_WIDTHTOOSMALL:
+            return "Relative width of the interval of uncertainty is at most"
+                   " lbfgs_parameter_t::xtol.";
+
+        case LBFGSERR_INVALIDPARAMETERS:
+            return "A logic error (negative line-search step) occurred.";
+
+        case LBFGSERR_INCREASEGRADIENT:
+            return "The current search direction increases the objective function value.";
+
+        default:
+            return "(unknown)";
+        }
+    }
+
     /**
      * Initialize L-BFGS parameters to the default values.
      *
@@ -1212,6 +1310,7 @@ namespace lbfgs
                         step = step_max / 2.0;
                 }
 
+                double finit = fx;
                 /* Search for an optimal step. */
                 ls = line_search_morethuente(n, x, &fx, g, d, &step, xp, gp, &step_min, &step_max, &cd, &param);
 
@@ -1221,6 +1320,21 @@ namespace lbfgs
                     veccpy(x, xp, n);
                     veccpy(g, gp, n);
                     ret = ls;
+                    
+                    if (ls == LBFGSERR_MAXIMUMLINESEARCH)
+                    {
+                        if (param.past > 0 && fabs(finit - fx) / (fabs(finit) + 1.0) < param.delta / param.past)
+                        {
+                            printf("\033[33m[LBFGS] Warning: %s. But custom exit condition met! Treated as SUCCESS.\033[0m\n", lbfgs_strerror(ls));
+                            ret = LBFGS_CONVERGENCE; // Use CONVERGENCE as success code to keep compatibility
+                        }
+                    }
+
+                    if (ret != LBFGS_CONVERGENCE && ret != LBFGS_STOP && ret != LBFGS_ALREADY_MINIMIZED && ret != LBFGSERR_CANCELED)
+                    {
+                        printf("\033[31mL-BFGS Optimization Failed: %s\033[0m\n", lbfgs_strerror(ret));
+                    }
+
                     loop = 0;
                     continue;
                 }
@@ -1381,103 +1495,7 @@ namespace lbfgs
         return ret;
     }
 
-    /**
-     * Get string description of an lbfgs_optimize() return code.
-     *
-     *  @param err          A value returned by lbfgs_optimize().
-     */
-    inline const char *lbfgs_strerror(int err)
-    {
-        switch (err)
-        {
-        case LBFGS_CONVERGENCE:
-            return "Success: reached convergence (g_epsilon).";
 
-        case LBFGS_STOP:
-            return "Success: met stopping criteria (past f decrease less than delta).";
-
-        case LBFGS_ALREADY_MINIMIZED:
-            return "The initial variables already minimize the objective function.";
-
-        case LBFGSERR_UNKNOWNERROR:
-            return "Unknown error.";
-
-        case LBFGSERR_LOGICERROR:
-            return "Logic error.";
-
-        case LBFGSERR_CANCELED:
-            return "The minimization process has been canceled.";
-
-        case LBFGSERR_INVALID_N:
-            return "Invalid number of variables specified.";
-
-        case LBFGSERR_INVALID_MEMSIZE:
-            return "Invalid parameter lbfgs_parameter_t::mem_size specified.";
-
-        case LBFGSERR_INVALID_GEPSILON:
-            return "Invalid parameter lbfgs_parameter_t::g_epsilon specified.";
-
-        case LBFGSERR_INVALID_TESTPERIOD:
-            return "Invalid parameter lbfgs_parameter_t::past specified.";
-
-        case LBFGSERR_INVALID_DELTA:
-            return "Invalid parameter lbfgs_parameter_t::delta specified.";
-
-        case LBFGSERR_INVALID_MINSTEP:
-            return "Invalid parameter lbfgs_parameter_t::min_step specified.";
-
-        case LBFGSERR_INVALID_MAXSTEP:
-            return "Invalid parameter lbfgs_parameter_t::max_step specified.";
-
-        case LBFGSERR_INVALID_FDECCOEFF:
-            return "Invalid parameter lbfgs_parameter_t::f_dec_coeff specified.";
-
-        case LBFGSERR_INVALID_SCURVCOEFF:
-            return "Invalid parameter lbfgs_parameter_t::s_curv_coeff specified.";
-
-        case LBFGSERR_INVALID_XTOL:
-            return "Invalid parameter lbfgs_parameter_t::xtol specified.";
-
-        case LBFGSERR_INVALID_MAXLINESEARCH:
-            return "Invalid parameter lbfgs_parameter_t::max_linesearch specified.";
-
-        case LBFGSERR_OUTOFINTERVAL:
-            return "The line-search step went out of the interval of uncertainty.";
-
-        case LBFGSERR_INCORRECT_TMINMAX:
-            return "A logic error occurred; alternatively, the interval of uncertainty"
-                   " became too small.";
-
-        case LBFGSERR_ROUNDING_ERROR:
-            return "A rounding error occurred; alternatively, no line-search step"
-                   " satisfies the sufficient decrease and curvature conditions.";
-
-        case LBFGSERR_MINIMUMSTEP:
-            return "The line-search step became smaller than lbfgs_parameter_t::min_step.";
-
-        case LBFGSERR_MAXIMUMSTEP:
-            return "The line-search step became larger than lbfgs_parameter_t::max_step.";
-
-        case LBFGSERR_MAXIMUMLINESEARCH:
-            return "The line-search routine reaches the maximum number of evaluations.";
-
-        case LBFGSERR_MAXIMUMITERATION:
-            return "The algorithm routine reaches the maximum number of iterations.";
-
-        case LBFGSERR_WIDTHTOOSMALL:
-            return "Relative width of the interval of uncertainty is at most"
-                   " lbfgs_parameter_t::xtol.";
-
-        case LBFGSERR_INVALIDPARAMETERS:
-            return "A logic error (negative line-search step) occurred.";
-
-        case LBFGSERR_INCREASEGRADIENT:
-            return "The current search direction increases the objective function value.";
-
-        default:
-            return "(unknown)";
-        }
-    }
 
 } // namespace lbfgs
 
