@@ -63,6 +63,7 @@
         <param name="fsm/mondify_final_goal" value="true"/>
         <!-- Enable stuck detection mechanism to handle deadlock situations -->
         <param name="fsm/enable_stuck_detect" value="true"/>
+        <param name="fsm/enable_astar_debug_viz" value="false"/>
         <param name="fsm/waypoint_num" value="$(arg point_num)" type="int"/>
         <param name="fsm/waypoint0_x" value="$(arg point0_x)" type="double"/>
         <param name="fsm/waypoint0_y" value="$(arg point0_y)" type="double"/>

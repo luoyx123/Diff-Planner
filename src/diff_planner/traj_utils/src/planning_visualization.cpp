@@ -283,7 +283,9 @@ namespace diff_planner
     displayMarkerList(failed_list_pub, list, 0.15, color, id);
   }
 
-  void PlanningVisualization::displayAStarList(std::vector<std::vector<Eigen::Vector3d>> a_star_paths, int id /* = Eigen::Vector4d(0.5,0.5,0,1)*/)
+  void PlanningVisualization::displayAStarList(std::vector<std::vector<Eigen::Vector3d>> a_star_paths, int id,
+                                               const Eigen::Vector4d &color_in,
+                                               double scale_in)
   {
 
     if (a_star_list_pub->get_subscription_count() == 0)
@@ -294,8 +296,17 @@ namespace diff_planner
     int i = 0;
     vector<Eigen::Vector3d> list;
 
-    Eigen::Vector4d color = Eigen::Vector4d(0.5 + ((double)rand() / RAND_MAX / 2), 0.5 + ((double)rand() / RAND_MAX / 2), 0, 1); // make the A star pathes different every time.
-    double scale = 0.05 + (double)rand() / RAND_MAX / 10;
+    Eigen::Vector4d color;
+    if (color_in(0) < 0.0 || color_in(1) < 0.0 || color_in(2) < 0.0)
+    {
+      color = Eigen::Vector4d(0.5 + ((double)rand() / RAND_MAX / 2), 0.5 + ((double)rand() / RAND_MAX / 2), 0, 1);
+    }
+    else
+    {
+      color = color_in;
+    }
+
+    double scale = scale_in > 1e-6 ? scale_in : (0.05 + (double)rand() / RAND_MAX / 10);
 
     for (auto block : a_star_paths)
     {

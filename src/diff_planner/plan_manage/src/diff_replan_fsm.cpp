@@ -26,6 +26,7 @@ namespace diff_planner
     enable_ground_height_measurement_ = nh->declare_parameter("fsm/ground_height_measurement", false);
     mondify_final_goal_ = nh->declare_parameter("fsm/mondify_final_goal", true);
     enable_stuck_detect_ = nh->declare_parameter("fsm/enable_stuck_detect", true);
+    enable_astar_debug_viz_ = nh->declare_parameter("fsm/enable_astar_debug_viz", false);
 
     waypoint_num_ = nh->declare_parameter("fsm/waypoint_num", -1);
     constexpr int kMaxWaypoints = 50;
@@ -692,11 +693,20 @@ namespace diff_planner
 
     std::vector<Eigen::Vector3d> astar_path = planner_manager_->a_star_->getPath();
     RCLCPP_INFO(node_->get_logger(), "[DEBUG] A* returned %zu points", astar_path.size());
-    // 视线剪枝
-    std::vector<Eigen::Vector3d> waypoints = planner_manager_->pruneAstarPath(astar_path);
+
+    if (enable_astar_debug_viz_)
+    {
+      // Display raw A* path for diagnosis.
+      std::vector<std::vector<Eigen::Vector3d>> a_star_vis_paths;
+      a_star_vis_paths.push_back(astar_path);
+      visualization_->displayAStarList(a_star_vis_paths, 500, Eigen::Vector4d(0.10, 0.90, 0.10, 1.0), 0.06);
+    }
+
+    // Use raw A* path directly (no pruning).
+    std::vector<Eigen::Vector3d> waypoints = astar_path;
     if (waypoints.empty())
     {
-      RCLCPP_ERROR(node_->get_logger(), "planGlobalTrajWaypoints got empty waypoints after pruning.");
+      RCLCPP_ERROR(node_->get_logger(), "planGlobalTrajWaypoints got empty waypoints from A*.");
       return false;
     }
     // =======================================================

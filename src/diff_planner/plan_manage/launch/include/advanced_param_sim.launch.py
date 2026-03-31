@@ -50,6 +50,7 @@ def generate_launch_description():
             "fsm/fail_safe": True,
             "fsm/mondify_final_goal": True,
             "fsm/enable_stuck_detect": True,
+            "fsm/enable_astar_debug_viz": False,
             "fsm/waypoint_num": LaunchConfiguration("point_num"),
             "fsm/waypoint0_x": LaunchConfiguration("point0_x"),
             "fsm/waypoint0_y": LaunchConfiguration("point0_y"),

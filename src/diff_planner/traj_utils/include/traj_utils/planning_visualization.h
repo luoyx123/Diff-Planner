@@ -56,7 +56,9 @@ namespace diff_planner
     void displayMultiOptimalPathList(vector<vector<Eigen::Vector3d>> optimal_trajs, const double scale);
     void displayOptimalList(Eigen::MatrixXd optimal_pts, int id);
     void displayFailedList(Eigen::MatrixXd failed_pts, int id);
-    void displayAStarList(std::vector<std::vector<Eigen::Vector3d>> a_star_paths, int id);
+    void displayAStarList(std::vector<std::vector<Eigen::Vector3d>> a_star_paths, int id,
+                const Eigen::Vector4d &color = Eigen::Vector4d(-1.0, -1.0, -1.0, -1.0),
+                double scale = -1.0);
     void displayArrowList(rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr &pub,
                 const vector<Eigen::Vector3d> &list, double scale, Eigen::Vector4d color, int id);
     

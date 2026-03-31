@@ -807,23 +807,147 @@ namespace diff_planner
       wp(2) = 0.0;
     }
 
+    auto computePathGeometry = [&](const std::vector<Eigen::Vector3d> &wps,
+                                   double &total_len,
+                                   double &max_seg,
+                                   double &max_turn_deg)
+    {
+      total_len = 0.0;
+      max_seg = 0.0;
+      max_turn_deg = 0.0;
+      if (wps.empty())
+      {
+        return;
+      }
+
+      std::vector<Eigen::Vector3d> knots;
+      knots.reserve(wps.size() + 1);
+      knots.push_back(start_pos_planar);
+      for (const auto &wp : wps)
+      {
+        knots.push_back(wp);
+      }
+
+      for (size_t i = 1; i < knots.size(); ++i)
+      {
+        const double seg = (knots[i] - knots[i - 1]).norm();
+        total_len += seg;
+        max_seg = std::max(max_seg, seg);
+      }
+
+      for (size_t i = 1; i + 1 < knots.size(); ++i)
+      {
+        Eigen::Vector3d v1 = knots[i] - knots[i - 1];
+        Eigen::Vector3d v2 = knots[i + 1] - knots[i];
+        const double n1 = v1.norm();
+        const double n2 = v2.norm();
+        if (n1 > 1e-6 && n2 > 1e-6)
+        {
+          const double c = std::clamp(v1.dot(v2) / (n1 * n2), -1.0, 1.0);
+          const double ang_deg = std::acos(c) * 180.0 / M_PI;
+          max_turn_deg = std::max(max_turn_deg, ang_deg);
+        }
+      }
+    };
+
+    // Sanitize path knots before MINCO:
+    // 1) remove duplicated start waypoint,
+    // 2) remove consecutive near-duplicate waypoints,
+    // 3) downsample long lists while preserving the final goal.
+    const double wp_eps = std::max(1e-3, grid_map_->getResolution() * 0.3);
+    const double wp_start_eps = std::max(wp_eps, grid_map_->getResolution() * 1.2);
+    std::vector<Eigen::Vector3d> filtered_waypoints;
+    filtered_waypoints.reserve(planar_waypoints.size());
+    for (const auto &wp : planar_waypoints)
+    {
+      if (filtered_waypoints.empty() && (wp - start_pos_planar).norm() < wp_start_eps)
+      {
+        continue;
+      }
+
+      if (!filtered_waypoints.empty() && (wp - filtered_waypoints.back()).norm() < wp_eps)
+      {
+        continue;
+      }
+
+      filtered_waypoints.push_back(wp);
+    }
+
+    if (filtered_waypoints.empty())
+    {
+      RCLCPP_ERROR(node_->get_logger(), "All waypoints were filtered out (possibly duplicated start/goal). start=(%.3f,%.3f)",
+                   start_pos_planar(0), start_pos_planar(1));
+      return false;
+    }
+
+    if ((filtered_waypoints.back() - start_pos_planar).norm() < wp_eps)
+    {
+      RCLCPP_WARN(node_->get_logger(), "Global target is too close to start point after filtering.");
+      return false;
+    }
+
+    std::vector<Eigen::Vector3d> used_waypoints = filtered_waypoints;
+    if (static_cast<int>(used_waypoints.size()) > max_global_waypoint_num_)
+    {
+      std::vector<Eigen::Vector3d> downsampled;
+      downsampled.reserve(max_global_waypoint_num_);
+      const int n = static_cast<int>(used_waypoints.size());
+      const int m = max_global_waypoint_num_;
+      for (int i = 0; i < m; ++i)
+      {
+        const int idx = static_cast<int>(std::llround((static_cast<double>(i) * (n - 1)) / std::max(1, m - 1)));
+        downsampled.push_back(used_waypoints[std::clamp(idx, 0, n - 1)]);
+      }
+
+      // Remove possible duplicates introduced by rounding.
+      std::vector<Eigen::Vector3d> compacted;
+      compacted.reserve(downsampled.size());
+      for (const auto &wp : downsampled)
+      {
+        if (!compacted.empty() && (wp - compacted.back()).norm() < wp_eps)
+        {
+          continue;
+        }
+        compacted.push_back(wp);
+      }
+
+      used_waypoints = compacted;
+      RCLCPP_WARN(node_->get_logger(),
+                  "Global waypoints reduced %d -> %d (max=%d) with endpoint-preserving downsampling.",
+                  n, static_cast<int>(used_waypoints.size()), max_global_waypoint_num_);
+    }
+
+    if (enable_frontend_time_debug_)
+    {
+      double raw_total_len = 0.0, raw_max_seg = 0.0, raw_max_turn_deg = 0.0;
+      computePathGeometry(planar_waypoints, raw_total_len, raw_max_seg, raw_max_turn_deg);
+      double used_total_len = 0.0, used_max_seg = 0.0, used_max_turn_deg = 0.0;
+      computePathGeometry(used_waypoints, used_total_len, used_max_seg, used_max_turn_deg);
+      RCLCPP_WARN(node_->get_logger(),
+                  "[GLOBAL_GEOM] wps raw=%zu used=%zu len_raw=%.2f len_used=%.2f max_seg_raw=%.2f max_seg_used=%.2f max_turn_raw=%.1fdeg max_turn_used=%.1fdeg",
+                  planar_waypoints.size(), used_waypoints.size(),
+                  raw_total_len, used_total_len,
+                  raw_max_seg, used_max_seg,
+                  raw_max_turn_deg, used_max_turn_deg);
+    }
+
+    // Global guide trajectory should prioritize geometric path fidelity.
+    // Using odom velocity here can inject a large lateral swing at trajectory start.
+    start_vel_planar.setZero();
+    start_acc_planar.setZero();
+
     poly_traj::MinJerkOpt globalMJO;
     Eigen::Matrix<double, 3, 3> headState, tailState;
     headState << start_pos_planar, start_vel_planar, start_acc_planar;
-    tailState << planar_waypoints.back(), end_vel_planar, end_acc_planar;
-    const int wp_num = static_cast<int>(planar_waypoints.size());
-    if (wp_num > max_global_waypoint_num_)
-    {
-      RCLCPP_WARN(node_->get_logger(), "waypoint_num=%d exceeds max_global_waypoint_num=%d, clamp applied", wp_num, max_global_waypoint_num_);
-    }
-    const int wp_used = std::min(wp_num, max_global_waypoint_num_);
+    tailState << used_waypoints.back(), end_vel_planar, end_acc_planar;
+    const int wp_used = static_cast<int>(used_waypoints.size());
 
     if (wp_used > 1)
     {
       auto innerPts = global_innerPts_buf_.leftCols(wp_used - 1);
       for (int i = 0; i < wp_used - 1; ++i)
       {
-        innerPts.col(i) = planar_waypoints[i];
+        innerPts.col(i) = used_waypoints[i];
       }
       globalMJO.reset(headState, tailState, wp_used);
 
@@ -834,12 +958,12 @@ namespace diff_planner
       {
         for (int i = 0; i < wp_used; ++i)
         {
-          double dist = (i == 0) ? (planar_waypoints[0] - start_pos_planar).norm()
-                                 : (planar_waypoints[i] - planar_waypoints[i - 1]).norm();
+          double dist = (i == 0) ? (used_waypoints[0] - start_pos_planar).norm()
+                                 : (used_waypoints[i] - used_waypoints[i - 1]).norm();
 
           Eigen::Vector3d dir_pre, dir_next;
-          Eigen::Vector3d segment_vec = (i == 0) ? (planar_waypoints[0] - start_pos_planar)
-                                                 : (planar_waypoints[i] - planar_waypoints[i - 1]);
+          Eigen::Vector3d segment_vec = (i == 0) ? (used_waypoints[0] - start_pos_planar)
+                                                 : (used_waypoints[i] - used_waypoints[i - 1]);
         
           double turn_time = 0.0;
           if (segment_vec.norm() > 1e-4)
@@ -851,8 +975,8 @@ namespace diff_planner
             }
             else
             {
-              Eigen::Vector3d pre_segment_vec = (i == 1) ? (planar_waypoints[0] - start_pos_planar)
-                                                         : (planar_waypoints[i - 1] - planar_waypoints[i - 2]);
+              Eigen::Vector3d pre_segment_vec = (i == 1) ? (used_waypoints[0] - start_pos_planar)
+                                                         : (used_waypoints[i - 1] - used_waypoints[i - 2]);
               dir_pre = (pre_segment_vec.norm() > 1e-4) ? pre_segment_vec.normalized() : dir_next;
             }
 
@@ -889,6 +1013,21 @@ namespace diff_planner
         des_vel /= 1.5;
       }
     }
+    else if (wp_used == 1)
+    {
+      // Degenerate case after filtering/downsampling: keep a simple 2-piece trajectory.
+      auto innerPts = global_innerPts_buf_.leftCols(1);
+      innerPts.col(0) = 0.5 * (start_pos_planar + used_waypoints.front());
+      globalMJO.reset(headState, tailState, 2);
+
+      auto time_vec = global_time_vec_buf_.head(2);
+      const double des_vel = std::max(pp_.max_vel_ / 1.5, 0.2);
+      const double total_dist = (used_waypoints.front() - start_pos_planar).norm();
+      const double total_t = std::max(0.2, total_dist / des_vel);
+      time_vec(0) = std::max(0.1, total_t * 0.5);
+      time_vec(1) = std::max(0.1, total_t * 0.5);
+      globalMJO.generate(innerPts, time_vec);
+    }
     else
     {
       RCLCPP_ERROR(node_->get_logger(), "waypoint_num too small for global planning: %d", wp_used);
@@ -897,6 +1036,46 @@ namespace diff_planner
 
     auto time_now = node_->now();
     traj_.setGlobalTraj(globalMJO.getTraj(), time_now.seconds());
+
+    if (enable_frontend_time_debug_)
+    {
+      const auto traj_dbg = globalMJO.getTraj();
+      const double dur = traj_dbg.getTotalDuration();
+      if (dur > 1e-4)
+      {
+        const double dt = 0.1;
+        double max_heading_jump_deg = 0.0;
+        double max_kappa = 0.0;
+        bool have_prev = false;
+        Eigen::Vector2d prev_dir(1.0, 0.0);
+
+        for (double t = 0.0; t <= dur + 1e-6; t += dt)
+        {
+          Eigen::Vector3d vel = traj_dbg.getVel(std::min(t, dur));
+          Eigen::Vector2d v2(vel(0), vel(1));
+          const double spd = v2.norm();
+          if (spd < 1e-3)
+          {
+            continue;
+          }
+
+          Eigen::Vector2d dir = v2 / spd;
+          if (have_prev)
+          {
+            const double c = std::clamp(prev_dir.dot(dir), -1.0, 1.0);
+            const double d_yaw = std::acos(c);
+            max_heading_jump_deg = std::max(max_heading_jump_deg, d_yaw * 180.0 / M_PI);
+            max_kappa = std::max(max_kappa, d_yaw / std::max(1e-3, spd * dt));
+          }
+          prev_dir = dir;
+          have_prev = true;
+        }
+
+        RCLCPP_WARN(node_->get_logger(),
+                    "[GLOBAL_TRAJ] dur=%.2f max_heading_jump=%.1fdeg(%.1fdeg/%.1fs) approx_max_kappa=%.3f",
+                    dur, max_heading_jump_deg, max_heading_jump_deg, dt, max_kappa);
+      }
+    }
 
     return true;
   }
@@ -920,6 +1099,9 @@ namespace diff_planner
 
     int current_idx = 0;
     const int target_idx = static_cast<int>(path.size()) - 1;
+    const double max_jump_len = std::max(pp_.polyTraj_piece_length * 2.0, grid_map_->getResolution() * 6.0);
+    const double max_turn_deg_in_prune = 120.0;
+    double kept_max_jump = 0.0;
 
     while (current_idx < target_idx)
     {
@@ -927,6 +1109,33 @@ namespace diff_planner
 
       for (int i = target_idx; i > current_idx + 1; --i)
       {
+        const double jump_len = (path[i] - path[current_idx]).norm();
+        if (jump_len > max_jump_len)
+        {
+          continue;
+        }
+
+        // Reject candidates that create extreme back-turning after pruning.
+        if (pruned_path.size() >= 2)
+        {
+          const Eigen::Vector3d &p_prev = pruned_path[pruned_path.size() - 2];
+          const Eigen::Vector3d &p_cur = path[current_idx];
+          const Eigen::Vector3d &p_nxt = path[i];
+          Eigen::Vector3d v1 = p_cur - p_prev;
+          Eigen::Vector3d v2 = p_nxt - p_cur;
+          const double n1 = v1.norm();
+          const double n2 = v2.norm();
+          if (n1 > 1e-6 && n2 > 1e-6)
+          {
+            const double c = std::clamp(v1.dot(v2) / (n1 * n2), -1.0, 1.0);
+            const double turn_deg = std::acos(c) * 180.0 / M_PI;
+            if (turn_deg > max_turn_deg_in_prune)
+            {
+              continue;
+            }
+          }
+        }
+
         if (isLineOfSightFree(path[current_idx], path[i]))
         {
           visible_idx = i;
@@ -940,7 +1149,42 @@ namespace diff_planner
       }
 
       pruned_path.push_back(path[visible_idx]);
+      kept_max_jump = std::max(kept_max_jump, (path[visible_idx] - path[current_idx]).norm());
       current_idx = visible_idx;
+    }
+
+    // Fallback: if pruning is too aggressive, keep a shape-preserving subsample.
+    if (path.size() >= 6)
+    {
+      const double keep_ratio_now = static_cast<double>(pruned_path.size()) / static_cast<double>(path.size());
+      if (keep_ratio_now < 0.25 || pruned_path.size() < 4)
+      {
+        std::vector<Eigen::Vector3d> fallback;
+        const int target_num = std::max(4, static_cast<int>(std::ceil(path.size() * 0.30)));
+        const int stride = std::max(1, static_cast<int>(std::floor(static_cast<double>(path.size() - 1) / std::max(1, target_num - 1))));
+        fallback.reserve(target_num + 1);
+        fallback.push_back(path.front());
+        for (int idx = stride; idx < target_idx; idx += stride)
+        {
+          fallback.push_back(path[idx]);
+        }
+        if ((fallback.back() - path.back()).norm() > 1e-6)
+        {
+          fallback.push_back(path.back());
+        }
+        pruned_path.swap(fallback);
+      }
+    }
+
+    if (!path.empty())
+    {
+      const double keep_ratio = static_cast<double>(pruned_path.size()) / static_cast<double>(path.size());
+      if (enable_frontend_time_debug_)
+      {
+        RCLCPP_WARN(node_->get_logger(),
+                    "[PRUNE_ASTAR] raw=%zu pruned=%zu keep_ratio=%.2f max_jump=%.2f limit=%.2f turn_limit=%.1fdeg",
+                    path.size(), pruned_path.size(), keep_ratio, kept_max_jump, max_jump_len, max_turn_deg_in_prune);
+      }
     }
 
     return pruned_path;
