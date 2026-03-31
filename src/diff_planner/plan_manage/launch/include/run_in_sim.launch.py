@@ -58,7 +58,7 @@ def generate_launch_description():
             "max_vel": "2.5",
             "max_acc": "3.0",
             "max_jer": "20.0",
-            "planning_horizon": "7.5",
+            "planning_horizon": "6.0",
             "use_multitopology_trajs": "false",
             "flight_type": LaunchConfiguration("flight_type"),
             "point_num": LaunchConfiguration("point_num"),

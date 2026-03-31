@@ -108,6 +108,54 @@ namespace diff_planner
     int astar_recover_max_expand_;                                 // max endpoint expansion steps per side
     bool astar_recover_los_downsample_;                            // simplify recovered A* path for stable constraints
     int max_restart_round_;                                         // max retry rounds after unsafe fine-check
+    bool enable_penalty_clamp_;                                     // clamp large violations to avoid gradient explosion
+    double obs_violation_cap_;                                      // cap for hard obstacle penetration (m)
+    double obs_soft_violation_cap_;                                 // cap for soft obstacle penetration (m)
+    double swarm_violation_cap_;                                    // cap for swarm ellipsoid violation (m^2)
+    double dynamic_violation_cap_;                                  // cap for vel/acc/jerk violation term
+    double yaw_rate_violation_cap_;                                 // cap for yaw-rate violation term
+
+    struct PenaltyDiagStats
+    {
+      int obs_hit{0};
+      int obs_clamp{0};
+      double obs_max_raw{0.0};
+
+      int obs_soft_hit{0};
+      int obs_soft_clamp{0};
+      double obs_soft_max_raw{0.0};
+
+      int swarm_hit{0};
+      int swarm_clamp{0};
+      double swarm_max_raw{0.0};
+
+      int dyn_hit{0};
+      int dyn_clamp{0};
+      double dyn_max_raw{0.0};
+
+      int yaw_hit{0};
+      int yaw_clamp{0};
+      double yaw_max_raw{0.0};
+
+      void reset()
+      {
+        obs_hit = 0;
+        obs_clamp = 0;
+        obs_max_raw = 0.0;
+        obs_soft_hit = 0;
+        obs_soft_clamp = 0;
+        obs_soft_max_raw = 0.0;
+        swarm_hit = 0;
+        swarm_clamp = 0;
+        swarm_max_raw = 0.0;
+        dyn_hit = 0;
+        dyn_clamp = 0;
+        dyn_max_raw = 0.0;
+        yaw_hit = 0;
+        yaw_clamp = 0;
+        yaw_max_raw = 0.0;
+      }
+    } penalty_diag_stats_;
 
     double t_now_;
 

@@ -137,6 +137,12 @@ def generate_launch_description():
             "optimization/astar_recover_max_expand": 16,
             "optimization/astar_recover_los_downsample": True,
             "optimization/max_restart_round": 8,
+            "optimization/enable_penalty_clamp": True,
+            "optimization/obs_violation_cap": 0.8,
+            "optimization/obs_soft_violation_cap": 1.2,
+            "optimization/swarm_violation_cap": 1.0,
+            "optimization/dynamic_violation_cap": 4.0,
+            "optimization/yaw_rate_violation_cap": 4.0,
             "optimization/record_opt": True,
         }],
     )

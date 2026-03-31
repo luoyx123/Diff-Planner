@@ -146,6 +146,12 @@
         <param name="optimization/astar_recover_max_expand" value="8" type="int"/>
         <param name="optimization/astar_recover_los_downsample" value="true" type="bool"/>
         <param name="optimization/max_restart_round" value="6" type="int"/>
+        <param name="optimization/enable_penalty_clamp" value="true" type="bool"/>
+        <param name="optimization/obs_violation_cap" value="0.8" type="double"/>
+        <param name="optimization/obs_soft_violation_cap" value="1.2" type="double"/>
+        <param name="optimization/swarm_violation_cap" value="1.0" type="double"/>
+        <param name="optimization/dynamic_violation_cap" value="4.0" type="double"/>
+        <param name="optimization/yaw_rate_violation_cap" value="4.0" type="double"/>
         <param name="optimization/record_opt" value="true"/>
     </node>
 </launch>

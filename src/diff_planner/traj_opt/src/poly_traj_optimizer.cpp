@@ -92,6 +92,7 @@ namespace diff_planner
       flag_still_unsafe = false;
       flag_success = false;
       flag_swarm_too_close = false;
+      penalty_diag_stats_.reset();
 
       /* ---------- optimize ---------- */
       t1 = clock.now().seconds();
@@ -171,6 +172,24 @@ namespace diff_planner
         ROS_WARN("[OPT_DEBUG] round=%d result=%d(%s): solver error, restart=%d, rebound=%d, force_stop_type=%d, cost=%.6f", solve_round, result, lbfgs::lbfgs_strerror(result), restart_nums, rebound_times, static_cast<int>(force_stop_type_), final_cost);
         ROS_WARN_COND(VERBOSE_OUTPUT, "Solver error. Return = %d, %s. Skip this planning.", result, lbfgs::lbfgs_strerror(result));
       }
+
+      ROS_WARN("[OPT_DIAG] round=%d hits{obs=%d soft=%d swarm=%d dyn=%d yaw=%d} clamps{obs=%d soft=%d swarm=%d dyn=%d yaw=%d} max_raw{obs=%.3f soft=%.3f swarm=%.3f dyn=%.3f yaw=%.3f}",
+               solve_round,
+               penalty_diag_stats_.obs_hit,
+               penalty_diag_stats_.obs_soft_hit,
+               penalty_diag_stats_.swarm_hit,
+               penalty_diag_stats_.dyn_hit,
+               penalty_diag_stats_.yaw_hit,
+               penalty_diag_stats_.obs_clamp,
+               penalty_diag_stats_.obs_soft_clamp,
+               penalty_diag_stats_.swarm_clamp,
+               penalty_diag_stats_.dyn_clamp,
+               penalty_diag_stats_.yaw_clamp,
+               penalty_diag_stats_.obs_max_raw,
+               penalty_diag_stats_.obs_soft_max_raw,
+               penalty_diag_stats_.swarm_max_raw,
+               penalty_diag_stats_.dyn_max_raw,
+               penalty_diag_stats_.yaw_max_raw);
 
     } while ((flag_still_unsafe && restart_nums < std::max(1, max_restart_round_)) ||
              (flag_force_return && force_stop_type_ == STOP_FOR_REBOUND && rebound_times <= 20));
@@ -1728,18 +1747,32 @@ namespace diff_planner
       if (dist_err > 0)
       {
         ret = true;
-        costp += wei_obs_ * pow(dist_err, 3);
-        gradp += -wei_obs_ * 3.0 * dist_err * dist_err * dist_grad;
+        penalty_diag_stats_.obs_hit++;
+        penalty_diag_stats_.obs_max_raw = std::max(penalty_diag_stats_.obs_max_raw, dist_err);
+        const double de = enable_penalty_clamp_ ? std::min(dist_err, std::max(1e-3, obs_violation_cap_)) : dist_err;
+        if (enable_penalty_clamp_ && dist_err > de + 1e-12)
+        {
+          penalty_diag_stats_.obs_clamp++;
+        }
+        costp += wei_obs_ * pow(de, 3);
+        gradp += -wei_obs_ * 3.0 * de * de * dist_grad;
       }
 
       if (dist_err_soft > 0)
       {
         ret = true;
+        penalty_diag_stats_.obs_soft_hit++;
+        penalty_diag_stats_.obs_soft_max_raw = std::max(penalty_diag_stats_.obs_soft_max_raw, dist_err_soft);
+        const double de_soft = enable_penalty_clamp_ ? std::min(dist_err_soft, std::max(1e-3, obs_soft_violation_cap_)) : dist_err_soft;
+        if (enable_penalty_clamp_ && dist_err_soft > de_soft + 1e-12)
+        {
+          penalty_diag_stats_.obs_soft_clamp++;
+        }
         double r = 0.05;
         double rsqr = r * r;
-        double term = sqrt(1.0 + dist_err_soft * dist_err_soft / rsqr);
+        double term = sqrt(1.0 + de_soft * de_soft / rsqr);
         costp += wei_obs_soft_ * rsqr * (term - 1.0);
-        gradp += -wei_obs_soft_ * dist_err_soft / term * dist_grad;
+        gradp += -wei_obs_soft_ * de_soft / term * dist_grad;
       }
     }
 
@@ -1798,6 +1831,20 @@ namespace diff_planner
       dist_vec(2) = 0.0;
       double ellip_dist2 = dist_vec(2) * dist_vec(2) * inv_a2 + (dist_vec(0) * dist_vec(0) + dist_vec(1) * dist_vec(1)) * inv_b2;
       double dist2_err = CLEARANCE2 - ellip_dist2;
+      if (dist2_err > 0.0)
+      {
+        penalty_diag_stats_.swarm_hit++;
+        penalty_diag_stats_.swarm_max_raw = std::max(penalty_diag_stats_.swarm_max_raw, dist2_err);
+      }
+      if (enable_penalty_clamp_ && dist2_err > 0.0)
+      {
+        const double dist2_err_old = dist2_err;
+        dist2_err = std::min(dist2_err_old, std::max(1e-3, swarm_violation_cap_));
+        if (dist2_err_old > dist2_err + 1e-12)
+        {
+          penalty_diag_stats_.swarm_clamp++;
+        }
+      }
       double dist2_err2 = dist2_err * dist2_err;
       double dist2_err3 = dist2_err2 * dist2_err;
 
@@ -1832,6 +1879,17 @@ namespace diff_planner
     double vpen = v.squaredNorm() - max_vel_ * max_vel_;
     if (vpen > 0)
     {
+      penalty_diag_stats_.dyn_hit++;
+      penalty_diag_stats_.dyn_max_raw = std::max(penalty_diag_stats_.dyn_max_raw, vpen);
+      if (enable_penalty_clamp_)
+      {
+        const double vpen_old = vpen;
+        vpen = std::min(vpen_old, std::max(1e-3, dynamic_violation_cap_));
+        if (vpen_old > vpen + 1e-12)
+        {
+          penalty_diag_stats_.dyn_clamp++;
+        }
+      }
       gradv = wei_feas_ * 6 * vpen * vpen * v;
       costv = wei_feas_ * vpen * vpen * vpen;
       return true;
@@ -1846,6 +1904,17 @@ namespace diff_planner
     double apen = a.squaredNorm() - max_acc_ * max_acc_;
     if (apen > 0)
     {
+      penalty_diag_stats_.dyn_hit++;
+      penalty_diag_stats_.dyn_max_raw = std::max(penalty_diag_stats_.dyn_max_raw, apen);
+      if (enable_penalty_clamp_)
+      {
+        const double apen_old = apen;
+        apen = std::min(apen_old, std::max(1e-3, dynamic_violation_cap_));
+        if (apen_old > apen + 1e-12)
+        {
+          penalty_diag_stats_.dyn_clamp++;
+        }
+      }
       grada = wei_feas_ * 6 * apen * apen * a;
       costa = wei_feas_ * apen * apen * apen;
       return true;
@@ -1860,6 +1929,17 @@ namespace diff_planner
     double jpen = j.squaredNorm() - max_jer_ * max_jer_;
     if (jpen > 0)
     {
+      penalty_diag_stats_.dyn_hit++;
+      penalty_diag_stats_.dyn_max_raw = std::max(penalty_diag_stats_.dyn_max_raw, jpen);
+      if (enable_penalty_clamp_)
+      {
+        const double jpen_old = jpen;
+        jpen = std::min(jpen_old, std::max(1e-3, dynamic_violation_cap_));
+        if (jpen_old > jpen + 1e-12)
+        {
+          penalty_diag_stats_.dyn_clamp++;
+        }
+      }
       gradj = wei_feas_ * 6 * jpen * jpen * j;
       costj = wei_feas_ * jpen * jpen * jpen;
       return true;
@@ -1904,8 +1984,16 @@ namespace diff_planner
       return false;
     }
 
-    costyaw = wei_yaw_rate_ * pen * pen * pen;
-    const double dcost_domega = wei_yaw_rate_ * 6.0 * pen * pen * omega;
+    penalty_diag_stats_.yaw_hit++;
+    penalty_diag_stats_.yaw_max_raw = std::max(penalty_diag_stats_.yaw_max_raw, pen);
+    const double pen_used = enable_penalty_clamp_ ? std::min(pen, std::max(1e-3, yaw_rate_violation_cap_)) : pen;
+    if (enable_penalty_clamp_ && pen > pen_used + 1e-12)
+    {
+      penalty_diag_stats_.yaw_clamp++;
+    }
+
+    costyaw = wei_yaw_rate_ * pen_used * pen_used * pen_used;
+    const double dcost_domega = wei_yaw_rate_ * 6.0 * pen_used * pen_used * omega;
     const double q2 = q * q;
 
     const double domega_dvx = (ay * q - cross * 2.0 * vx) / q2;
@@ -2003,6 +2091,12 @@ namespace diff_planner
     astar_recover_max_expand_ = nh->declare_parameter("optimization/astar_recover_max_expand", 8);
     astar_recover_los_downsample_ = nh->declare_parameter("optimization/astar_recover_los_downsample", true);
     max_restart_round_ = nh->declare_parameter("optimization/max_restart_round", 6);
+    enable_penalty_clamp_ = nh->declare_parameter("optimization/enable_penalty_clamp", true);
+    obs_violation_cap_ = nh->declare_parameter("optimization/obs_violation_cap", 0.8);
+    obs_soft_violation_cap_ = nh->declare_parameter("optimization/obs_soft_violation_cap", 1.2);
+    swarm_violation_cap_ = nh->declare_parameter("optimization/swarm_violation_cap", 1.0);
+    dynamic_violation_cap_ = nh->declare_parameter("optimization/dynamic_violation_cap", 4.0);
+    yaw_rate_violation_cap_ = nh->declare_parameter("optimization/yaw_rate_violation_cap", 4.0);
   }
 
   void PolyTrajOptimizer::setEnvironment(const GridMap::Ptr &map)
