@@ -55,6 +55,8 @@ struct MappingParameters
   bool use_online_extrinsic_;
   bool publish_in_front_only_;
   double publish_min_dot_;
+  double vehicle_bottom_height_;
+  double vehicle_top_height_;
   bool use_sim; // 涉及是否使用tf变换来获取坐标转换关系
 
   /* camera parameters */
@@ -191,6 +193,7 @@ private:
   void publishMap();
   void publishMapInflate();
   void showElevationMap();
+  void showOccupancyMap();
 
   // get depth image and camera pose
   void depthPoseCallback(const sensor_msgs::msg::Image::ConstSharedPtr &img,
@@ -202,6 +205,8 @@ private:
   // 利用分割好的地面与非地面点云更新地图，地面点云用于更新高程，非地面点云用于更新占用状态，替换原有的cloudCallback
   void groundCloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr &msg);
   void obstacleCloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr &msg);
+  void rawCloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr &msg);
+
   void odomCallback(const nav_msgs::msg::Odometry::ConstSharedPtr &odom);
 
   // update occupancy by raycasting
@@ -215,7 +220,8 @@ private:
   void moveRingBuffer();
   void projectDepthImage();
   void raycastProcess();
-  void raycastFromCloud();   // 专门为点云做的 raycast
+  void raycastFromCloud(bool is_ground);   // 专门为点云做的 raycast
+  void raycastFromCloud2D(bool is_ground); // 点云做的 2D raycast --> 2D 占用图
   void clearAndInflateLocalMap();
 
   inline void changeInfBuf(const bool dir, const int inf_buf_idx, const Eigen::Vector3i global_idx);
@@ -246,6 +252,7 @@ private:
     // rclcpp::Subscription<sensor_msgs::msg::PointCloud2>::SharedPtr indep_cloud_sub_;
     rclcpp::Subscription<sensor_msgs::msg::PointCloud2>::SharedPtr ground_cloud_sub_;
   rclcpp::Subscription<sensor_msgs::msg::PointCloud2>::SharedPtr obstacle_cloud_sub_;
+  rclcpp::Subscription<sensor_msgs::msg::PointCloud2>::SharedPtr raw_cloud_sub_;
 
     rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr indep_odom_sub_, extrinsic_sub_;
     rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr map_pub_, map_inf_pub_;
@@ -425,6 +432,37 @@ inline int GridMap::getOccupancy(Eigen::Vector3d pos)
   if (!isInBuf(pos))
     return 0;
 
+  // [2.5D 魔改] Z 轴坍缩查询 (Collapsing Query)
+  // =======================================================
+  // 1. 获取该 XY 坐标下的真实地面高度
+  double z_ground = getElevation(pos(0), pos(1));
+  if (z_ground == UNKNOWN_HEIGHT)
+  {
+    z_ground = getNearestKnownElevation(pos(0), pos(1), 0.4);
+  }
+  if (z_ground == UNKNOWN_HEIGHT)
+  {
+    z_ground = pos(2);
+    // return 1; // 如果连附近都没有已知高度了，那就保守地认为有障碍物（不清楚的地方当成危险）
+  }
+
+  Eigen::Vector3d query_pos = pos;
+  
+  // 2. 核心逻辑：我们不只查一个点，我们查小车的“整个物理高度”
+  // 假设底盘离地间隙和车顶高度由参数配置
+  // 我们沿着这根虚拟的柱子向上遍历体素
+  // for (double z = z_ground + mp_.vehicle_bottom_height_; z <= z_ground + mp_.vehicle_top_height_; z += mp_.resolution_) {
+  //     query_pos(2) = z;
+  //     if (isInBuf(query_pos)) {
+  //         // 只要这个柱子里有任何一层存在障碍物，就说明车身会撞到！
+  //         if (md_.occupancy_buffer_[globalIdx2BufIdx(pos2GlobalIdx(query_pos))] > mp_.min_occupancy_log_) {
+  //             return 1;
+  //         }
+  //     }
+  // }
+  // return 0; // 整个柱子都是空的，安全！
+
+
   return md_.occupancy_buffer_[globalIdx2BufIdx(pos2GlobalIdx(pos))] > mp_.min_occupancy_log_ ? 1 : 0;
 }
 
@@ -435,7 +473,37 @@ inline int GridMap::getInflateOccupancy(Eigen::Vector3d pos)
   
   if (!isInInfBuf(pos))
     return 0;
+  // =======================================================
+  // [2.5D 魔改] 膨胀层的 Z 轴坍缩查询
+  // =======================================================
+  double z_ground = getElevation(pos(0), pos(1));
+  if (z_ground == UNKNOWN_HEIGHT)
+  {
+    z_ground = getNearestKnownElevation(pos(0), pos(1), 0.4);
+  } 
+  if (z_ground == UNKNOWN_HEIGHT)
+  {
+    z_ground = pos(2);
+    // return 1; // 如果连附近都没有已知高度了，那就保守地认为有障碍物（不清楚的地方当成危险）
+  }
 
+  int max_occ = 0;
+  Eigen::Vector3d query_pos = pos;
+  
+  // 同样检查从地面上方底盘高度到车顶高度的所有膨胀空间
+  // for (double z = z_ground + mp_.vehicle_bottom_height_; z <= z_ground + mp_.vehicle_top_height_; z += mp_.resolution_) {
+  //     query_pos(2) = z;
+  //     if (isInInfBuf(query_pos)) {
+  //         int occ = int(md_.occupancy_buffer_inflate_[globalIdx2InfBufIdx(pos2GlobalIdx(query_pos))]);
+  //         if (occ > max_occ) max_occ = occ;
+  //         // 只要这根柱子里有膨胀阻挡，立刻短路返回（提前剪枝，极大提高查询速度）
+  //         if (max_occ > 0) return max_occ; 
+  //     }
+  // }
+  
+
+  // return 0;
+    
   return int(md_.occupancy_buffer_inflate_[globalIdx2InfBufIdx(pos2GlobalIdx(pos))]);
 }
 

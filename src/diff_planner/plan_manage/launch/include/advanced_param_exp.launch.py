@@ -29,6 +29,7 @@ def generate_launch_description():
         output="screen",
         remappings=[
             ("odom_world", LaunchConfiguration("odom_topic")),
+            ("/goal", "/goal_pose"),
             ("mandatory_stop", "/mandatory_stop_to_planner"),
             ("planning/trajectory", ["/drone_", drone_id, "_planning/trajectory"]),
             ("planning/data_display", ["/drone_", drone_id, "_planning/data_display"]),
@@ -85,12 +86,12 @@ def generate_launch_description():
             "grid_map/depth_filter_margin": 2,
             "grid_map/k_depth_scaling_factor": 1000.0,
             "grid_map/skip_pixel": 2,
-            "grid_map/p_hit": 0.65,
-            "grid_map/p_miss": 0.35,
+            "grid_map/p_hit": 0.85, # 0.65
+            "grid_map/p_miss": 0.40, # 0.35
             "grid_map/p_min": 0.12,
             "grid_map/p_max": 0.90,
             "grid_map/p_occ": 0.80,
-            "grid_map/fading_time": 1000.0,
+            "grid_map/fading_time": -1.0, # 1000.0
             "grid_map/min_ray_length": 0.1,
             "grid_map/max_ray_length": 4.5,
             "grid_map/visualization_truncate_height": 1.9,

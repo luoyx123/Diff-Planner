@@ -29,6 +29,18 @@ using namespace std;
 
 namespace diff_planner
 {
+  static Eigen::Vector3d normalizedPlanarDirection(const Eigen::Vector3d &dir)
+  {
+    Eigen::Vector3d planar_dir = dir;
+    planar_dir(2) = 0.0;
+    const double norm = planar_dir.norm();
+    if (norm < 1e-6)
+    {
+      return Eigen::Vector3d::UnitX();
+    }
+    return planar_dir / norm;
+  }
+
   /* main planning API */
   bool PolyTrajOptimizer::optimizeTrajectory(
       const Eigen::MatrixXd &iniState, const Eigen::MatrixXd &finState,
@@ -359,6 +371,7 @@ namespace diff_planner
     /* Collision free and return in advance */
     if (segment_ids.size() == 0)
     {
+      latest_a_star_paths_.clear();
       return CHK_RET::OBS_FREE;
     }
 
@@ -387,6 +400,8 @@ namespace diff_planner
         return CHK_RET::ERR;
       }
     }
+
+    latest_a_star_paths_ = a_star_pathes;
 
     /*** calculate bounds ***/
     int id_low_bound, id_up_bound;
@@ -526,7 +541,7 @@ namespace diff_planner
                 if (occ)
                   a += grid_map_->getResolution();
                 cps_.base_point[j].push_back((a / length) * intersection_point + (1 - a / length) * init_points.col(j));
-                cps_.direction[j].push_back((intersection_point - init_points.col(j)).normalized());
+                cps_.direction[j].push_back(normalizedPlanarDirection(intersection_point - init_points.col(j)));
                 break;
               }
             }
@@ -581,7 +596,7 @@ namespace diff_planner
             {
               cps_.flag_temp[segment_ids[i].first] = true;
               cps_.base_point[segment_ids[i].first].push_back(init_points.col(segment_ids[i].first));
-              cps_.direction[segment_ids[i].first].push_back((intersection_point - middle_point).normalized());
+              cps_.direction[segment_ids[i].first].push_back(normalizedPlanarDirection(intersection_point - middle_point));
 
               got_intersection_id = segment_ids[i].first;
             }
@@ -719,6 +734,8 @@ namespace diff_planner
         }
       }
 
+      latest_a_star_paths_ = a_star_pathes;
+
       for (size_t i = 1; i < segment_ids.size(); i++) // Avoid overlap
       {
         if (segment_ids[i - 1].second >= segment_ids[i].first)
@@ -795,7 +812,7 @@ namespace diff_planner
                   if (occ)
                     a += grid_map_->getResolution();
                   cps_.base_point[j].push_back((a / length) * intersection_point + (1 - a / length) * cps_.points.col(j));
-                  cps_.direction[j].push_back((intersection_point - cps_.points.col(j)).normalized());
+                  cps_.direction[j].push_back(normalizedPlanarDirection(intersection_point - cps_.points.col(j)));
                   break;
                 }
               }
@@ -831,6 +848,8 @@ namespace diff_planner
       force_stop_type_ = STOP_FOR_REBOUND;
       return true;
     }
+
+    latest_a_star_paths_.clear();
 
     return false;
   }
@@ -1244,7 +1263,10 @@ namespace diff_planner
       opt->roughlyCheckConstraintPoints(); // Trajectory rebound
     }
 
+    // Lock Z dimension for UGV: no optimization update is allowed on z.
+    opt->jerkOpt_.get_gdC().col(2).setZero();
     opt->jerkOpt_.getGrad2TP(gradT, gradP); // Gradient prepagation
+    gradP.row(2).setZero();
 
     opt->VirtualTGradCost(T, t, gradT, gradt, time_cost); // Real time back to virtual time
 
@@ -1367,6 +1389,7 @@ namespace diff_planner
         // collision
         if (obstacleGradCostP(i_dp, pos, gradp, costp))
         {
+          gradp(2) = 0.0;
           gradViolaPc = beta0 * gradp.transpose();
           gradViolaPt = alpha * gradp.transpose() * vel;
           jerkOpt_.get_gdC().block<6, 3>(i * 6, 0) += omg * step * gradViolaPc;
@@ -1378,6 +1401,7 @@ namespace diff_planner
         double gradt, grad_prev_t;
         if (swarmGradCostP(i_dp, t + step * j, pos, vel, gradp, gradt, grad_prev_t, costp))
         {
+          gradp(2) = 0.0;
           gradViolaPc = beta0 * gradp.transpose();
           gradViolaPt = alpha * gradt;
           jerkOpt_.get_gdC().block<6, 3>(i * 6, 0) += omg * step * gradViolaPc;
@@ -1392,6 +1416,7 @@ namespace diff_planner
         // feasibility
         if (feasibilityGradCostV(vel, gradv, costv))
         {
+          gradv(2) = 0.0;
           gradViolaVc = beta1 * gradv.transpose();
           gradViolaVt = alpha * gradv.transpose() * acc;
           jerkOpt_.get_gdC().block<6, 3>(i * 6, 0) += omg * step * gradViolaVc;
@@ -1401,6 +1426,7 @@ namespace diff_planner
 
         if (feasibilityGradCostA(acc, grada, costa))
         {
+          grada(2) = 0.0;
           gradViolaAc = beta2 * grada.transpose();
           gradViolaAt = alpha * grada.transpose() * jer;
           jerkOpt_.get_gdC().block<6, 3>(i * 6, 0) += omg * step * gradViolaAc;
@@ -1410,6 +1436,7 @@ namespace diff_planner
 
         if (feasibilityGradCostJ(jer, gradj, costj))
         {
+          gradj(2) = 0.0;
           gradViolaJc = beta3 * gradj.transpose();
           gradViolaJt = alpha * gradj.transpose() * sna;
           jerkOpt_.get_gdC().block<6, 3>(i * 6, 0) += omg * step * gradViolaJc;
@@ -1434,6 +1461,7 @@ namespace diff_planner
     double var;
     // lengthVarianceWithGradCost2p(cps_.points, K, gdp, var);
     distanceSqrVarianceWithGradCost2p(cps_.points, gdp, var);
+    gdp.row(2).setZero();
 
     i_dp = 0;
     for (int i = 0; i < N; ++i)
@@ -1510,6 +1538,8 @@ namespace diff_planner
       }
     }
 
+    gradp(2) = 0.0;
+
     return ret;
   }
 
@@ -1560,6 +1590,7 @@ namespace diff_planner
                   exceed_time * swarm_v;
       }
       Eigen::Vector3d dist_vec = p - swarm_p;
+      dist_vec(2) = 0.0;
       double ellip_dist2 = dist_vec(2) * dist_vec(2) * inv_a2 + (dist_vec(0) * dist_vec(0) + dist_vec(1) * dist_vec(1)) * inv_b2;
       double dist2_err = CLEARANCE2 - ellip_dist2;
       double dist2_err2 = dist2_err * dist2_err;
@@ -1572,6 +1603,7 @@ namespace diff_planner
         costp += wei_swarm_mod_ * dist2_err3;
 
         Eigen::Vector3d dJ_dP = wei_swarm_mod_ * 3 * dist2_err2 * (-2) * Eigen::Vector3d(inv_b2 * dist_vec(0), inv_b2 * dist_vec(1), inv_a2 * dist_vec(2));
+        dJ_dP(2) = 0.0;
         gradp += dJ_dP;
         gradt += dJ_dP.dot(v - swarm_v);
         grad_prev_t += dJ_dP.dot(-swarm_v);
@@ -1582,6 +1614,8 @@ namespace diff_planner
         min_ellip_dist2_[id] = ellip_dist2;
       }
     }
+
+    gradp(2) = 0.0;
 
     return ret;
   }

@@ -71,6 +71,11 @@ namespace diff_planner
     {
       return false;
     }
+    const auto &a_star_paths = ploy_traj_opt_->getLatestAStarPaths();
+    if (!a_star_paths.empty())
+    {
+      visualization_->displayAStarList(a_star_paths, pp_.drone_id * 100);
+    }
 
     t_init = node_->now() - t_start;
 
@@ -194,6 +199,16 @@ namespace diff_planner
       const bool flag_polyInit, const bool flag_randomPolyTraj, const double &ts,
       poly_traj::MinJerkOpt &initMJO)
   {
+    Eigen::Vector3d start_pt_planar = start_pt;
+    Eigen::Vector3d start_vel_planar = start_vel;
+    Eigen::Vector3d start_acc_planar = start_acc;
+    Eigen::Vector3d local_target_pt_planar = local_target_pt;
+    Eigen::Vector3d local_target_vel_planar = local_target_vel;
+    start_pt_planar(2) = 0.0;
+    start_vel_planar(2) = 0.0;
+    start_acc_planar(2) = 0.0;
+    local_target_pt_planar(2) = 0.0;
+    local_target_vel_planar(2) = 0.0;
 
     static bool flag_first_call = true;
 
@@ -207,8 +222,8 @@ namespace diff_planner
       Eigen::VectorXd piece_dur_vec;
       int piece_nums;
       constexpr double init_of_init_totaldur = 2.0;
-      headState << start_pt, start_vel, start_acc;
-      tailState << local_target_pt, local_target_vel, Eigen::Vector3d::Zero();
+      headState << start_pt_planar, start_vel_planar, start_acc_planar;
+      tailState << local_target_pt_planar, local_target_vel_planar, Eigen::Vector3d::Zero();
 
       /* determined or random inner point */
       if (!flag_randomPolyTraj)
@@ -224,16 +239,17 @@ namespace diff_planner
       }
       else
       {
-        Eigen::Vector3d horizen_dir = ((start_pt - local_target_pt).cross(Eigen::Vector3d(0, 0, 1))).normalized();
-        Eigen::Vector3d vertical_dir = ((start_pt - local_target_pt).cross(horizen_dir)).normalized();
+        Eigen::Vector3d horizen_dir = ((start_pt_planar - local_target_pt_planar).cross(Eigen::Vector3d(0, 0, 1))).normalized();
+        Eigen::Vector3d vertical_dir = ((start_pt_planar - local_target_pt_planar).cross(horizen_dir)).normalized();
         innerPs.resize(3, 1);
-        innerPs = (start_pt + local_target_pt) / 2 +
+        innerPs = (start_pt_planar + local_target_pt_planar) / 2 +
                   (((double)rand()) / RAND_MAX - 0.5) *
-                      (start_pt - local_target_pt).norm() *
+                (start_pt_planar - local_target_pt_planar).norm() *
                       horizen_dir * 0.8 * (-0.978 / (continous_failures_count_ + 0.989) + 0.989) +
                   (((double)rand()) / RAND_MAX - 0.5) *
-                      (start_pt - local_target_pt).norm() *
+                (start_pt_planar - local_target_pt_planar).norm() *
                       vertical_dir * 0.4 * (-0.978 / (continous_failures_count_ + 0.989) + 0.989);
+        innerPs.row(2).setZero();
 
         piece_nums = 2;
         piece_dur_vec.resize(2);
@@ -258,6 +274,7 @@ namespace diff_planner
       for (double t = t_s; t < t_e; t += piece_dur)
       {
         innerPs.col(id++) = initTraj.getPos(t);
+        innerPs(2, id - 1) = 0.0;
       }
       if (id != piece_nums - 1)
       {
@@ -285,15 +302,15 @@ namespace diff_planner
       }
       double t_to_lc_tgt = t_to_lc_end +
                            (traj_.global_traj.glb_t_of_lc_tgt - traj_.global_traj.last_glb_t_of_lc_tgt);
-      int piece_nums = ceil((start_pt - local_target_pt).norm() / pp_.polyTraj_piece_length);
+      int piece_nums = ceil((start_pt_planar - local_target_pt_planar).norm() / pp_.polyTraj_piece_length);
       if (piece_nums < 2)
         piece_nums = 2;
 
       Eigen::Matrix3d headState, tailState;
       Eigen::MatrixXd innerPs(3, piece_nums - 1);
       Eigen::VectorXd piece_dur_vec = Eigen::VectorXd::Constant(piece_nums, t_to_lc_tgt / piece_nums);
-      headState << start_pt, start_vel, start_acc;
-      tailState << local_target_pt, local_target_vel, Eigen::Vector3d::Zero();
+      headState << start_pt_planar, start_vel_planar, start_acc_planar;
+      tailState << local_target_pt_planar, local_target_vel_planar, Eigen::Vector3d::Zero();
 
       double t = piece_dur_vec(0);
       for (int i = 0; i < piece_nums - 1; ++i)
@@ -301,11 +318,13 @@ namespace diff_planner
         if (t < t_to_lc_end)
         {
           innerPs.col(i) = traj_.local_traj.traj.getPos(t + passed_t_on_lctraj);
+          innerPs(2, i) = 0.0;
         }
         else if (t <= t_to_lc_tgt)
         {
           double glb_t = t - t_to_lc_end + traj_.global_traj.last_glb_t_of_lc_tgt - traj_.global_traj.global_start_time;
           innerPs.col(i) = traj_.global_traj.traj.getPos(glb_t);
+          innerPs(2, i) = 0.0;
         }
         else
         {
@@ -327,6 +346,11 @@ namespace diff_planner
       const Eigen::Vector3d &global_end_pt, Eigen::Vector3d &local_target_pos,
       Eigen::Vector3d &local_target_vel, bool &touch_goal)
   {
+    Eigen::Vector3d start_pt_planar = start_pt;
+    Eigen::Vector3d global_end_pt_planar = global_end_pt;
+    start_pt_planar(2) = 0.0;
+    global_end_pt_planar(2) = 0.0;
+
     double t;
     touch_goal = false;
 
@@ -339,7 +363,8 @@ namespace diff_planner
          t += t_step)
     {
       Eigen::Vector3d pos_t = traj_.global_traj.traj.getPos(t - traj_.global_traj.global_start_time);
-      double dist = (pos_t - start_pt).norm();
+      pos_t(2) = 0.0;
+      double dist = (pos_t - start_pt_planar).norm();
 
       if (dist >= planning_horizen)
       {
@@ -351,18 +376,20 @@ namespace diff_planner
 
     if ((t - traj_.global_traj.global_start_time) >= traj_.global_traj.duration - 1e-5) // Last global point
     {
-      local_target_pos = global_end_pt;
+      local_target_pos = global_end_pt_planar;
       traj_.global_traj.glb_t_of_lc_tgt = traj_.global_traj.global_start_time + traj_.global_traj.duration;
       touch_goal = true;
     }
+    local_target_pos(2) = 0.0;
 
-    if ((global_end_pt - local_target_pos).norm() < (pp_.max_vel_ * pp_.max_vel_) / (2 * pp_.max_acc_))
+    if ((global_end_pt_planar - local_target_pos).norm() < (pp_.max_vel_ * pp_.max_vel_) / (2 * pp_.max_acc_))
     {
       local_target_vel = Eigen::Vector3d::Zero();
     }
     else
     {
       local_target_vel = traj_.global_traj.traj.getVel(t - traj_.global_traj.global_start_time);
+      local_target_vel(2) = 0.0;
     }
   }
 
@@ -427,20 +454,36 @@ namespace diff_planner
       const Eigen::Vector3d &start_acc, const std::vector<Eigen::Vector3d> &waypoints,
       const Eigen::Vector3d &end_vel, const Eigen::Vector3d &end_acc)
   {
+    Eigen::Vector3d start_pos_planar = start_pos;
+    Eigen::Vector3d start_vel_planar = start_vel;
+    Eigen::Vector3d start_acc_planar = start_acc;
+    Eigen::Vector3d end_vel_planar = end_vel;
+    Eigen::Vector3d end_acc_planar = end_acc;
+    start_pos_planar(2) = 0.0;
+    start_vel_planar(2) = 0.0;
+    start_acc_planar(2) = 0.0;
+    end_vel_planar(2) = 0.0;
+    end_acc_planar(2) = 0.0;
+
+    std::vector<Eigen::Vector3d> planar_waypoints = waypoints;
+    for (auto &wp : planar_waypoints)
+    {
+      wp(2) = 0.0;
+    }
 
     poly_traj::MinJerkOpt globalMJO;
     Eigen::Matrix<double, 3, 3> headState, tailState;
-    headState << start_pos, start_vel, start_acc;
-    tailState << waypoints.back(), end_vel, end_acc;
+    headState << start_pos_planar, start_vel_planar, start_acc_planar;
+    tailState << planar_waypoints.back(), end_vel_planar, end_acc_planar;
     Eigen::MatrixXd innerPts;
 
-    if (waypoints.size() > 1)
+    if (planar_waypoints.size() > 1)
     {
 
-      innerPts.resize(3, waypoints.size() - 1);
-      for (int i = 0; i < (int)waypoints.size() - 1; ++i)
+      innerPts.resize(3, planar_waypoints.size() - 1);
+      for (int i = 0; i < (int)planar_waypoints.size() - 1; ++i)
       {
-        innerPts.col(i) = waypoints[i];
+        innerPts.col(i) = planar_waypoints[i];
       }
     }
     else
@@ -451,24 +494,24 @@ namespace diff_planner
       }
     }
 
-    globalMJO.reset(headState, tailState, waypoints.size());
+    globalMJO.reset(headState, tailState, planar_waypoints.size());
 
     double des_vel = pp_.max_vel_ / 1.5;
-    Eigen::VectorXd time_vec(waypoints.size());
+    Eigen::VectorXd time_vec(planar_waypoints.size());
 
     for (int j = 0; j < 2; ++j)
     {
-      for (size_t i = 0; i < waypoints.size(); ++i)
+      for (size_t i = 0; i < planar_waypoints.size(); ++i)
       {
-        time_vec(i) = (i == 0) ? (waypoints[0] - start_pos).norm() / des_vel
-                               : (waypoints[i] - waypoints[i - 1]).norm() / des_vel;
+        time_vec(i) = (i == 0) ? (planar_waypoints[0] - start_pos_planar).norm() / des_vel
+                               : (planar_waypoints[i] - planar_waypoints[i - 1]).norm() / des_vel;
       }
 
       globalMJO.generate(innerPts, time_vec);
 
       if (globalMJO.getTraj().getMaxVelRate() < pp_.max_vel_ ||
-          start_vel.norm() > pp_.max_vel_ ||
-          end_vel.norm() > pp_.max_vel_)
+          start_vel_planar.norm() > pp_.max_vel_ ||
+          end_vel_planar.norm() > pp_.max_vel_)
       {
         break;
       }

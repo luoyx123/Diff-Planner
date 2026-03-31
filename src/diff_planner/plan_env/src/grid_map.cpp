@@ -31,6 +31,8 @@ void GridMap::initMap(const rclcpp::Node::SharedPtr &nh)
   mp_.use_online_extrinsic_ = node_->declare_parameter("grid_map/use_online_extrinsic", false);
   mp_.publish_in_front_only_ = node_->declare_parameter("grid_map/publish_in_front_only", false);
   mp_.publish_min_dot_ = node_->declare_parameter("grid_map/publish_min_dot", 0.5);
+  mp_.vehicle_bottom_height_ = node_->declare_parameter("grid_map/vehicle_bottom_height", 0.1);
+  mp_.vehicle_top_height_ = node_->declare_parameter("grid_map/vehicle_top_height", 0.8);
   mp_.use_sim = node_->declare_parameter("grid_map/use_sim", true);
 
   mp_.fx_ = node_->declare_parameter("grid_map/fx", -1.0);
@@ -146,9 +148,11 @@ void GridMap::initMap(const rclcpp::Node::SharedPtr &nh)
 
   ground_cloud_sub_ = node_->create_subscription<sensor_msgs::msg::PointCloud2>(
       "/ground", 10, std::bind(&GridMap::groundCloudCallback, this, std::placeholders::_1));
-  obstacle_cloud_sub_ = node_->create_subscription<sensor_msgs::msg::PointCloud2>(
-      "/nonground", 10, std::bind(&GridMap::obstacleCloudCallback, this, std::placeholders::_1));
-
+  // obstacle_cloud_sub_ = node_->create_subscription<sensor_msgs::msg::PointCloud2>(
+  //     "/nonground", 10, std::bind(&GridMap::obstacleCloudCallback, this, std::placeholders::_1));
+  // 替换掉原来的 obstacle_cloud_sub_
+  raw_cloud_sub_ = node_->create_subscription<sensor_msgs::msg::PointCloud2>(
+        "/mbot/velodyne_points_registered", 10, std::bind(&GridMap::rawCloudCallback, this, std::placeholders::_1));
   occ_timer_ = node_->create_wall_timer(std::chrono::duration<double>(0.032), std::bind(&GridMap::updateOccupancyCallback, this));
   vis_timer_ = node_->create_wall_timer(std::chrono::duration<double>(0.125), std::bind(&GridMap::visCallback, this));
   if (mp_.fading_time_ > 0)
@@ -223,6 +227,7 @@ void GridMap::visCallback()
   publishMapInflate();
   publishMap();
   showElevationMap();
+  showOccupancyMap();
   rclcpp::Time t1 = node_->now();
 
   if (mp_.show_occ_time_)
@@ -534,6 +539,71 @@ void GridMap::showElevationMap()
   cv::waitKey(1);
 }
 
+void GridMap::showOccupancyMap()
+{
+  static const std::string window_name = "grid_map_occupancy";
+  static bool window_initialized = false;
+
+  const int width = md_.ringbuffer_upbound3i_(0) - md_.ringbuffer_lowbound3i_(0) + 1;
+  const int height = md_.ringbuffer_upbound3i_(1) - md_.ringbuffer_lowbound3i_(1) + 1;
+  if (width <= 0 || height <= 0)
+    return;
+
+  // BGR image: unknown=black, free=green, occupied=red.
+  cv::Mat occ_image(height, width, CV_8UC3, cv::Scalar(0, 0, 0));
+
+  for (int y = md_.ringbuffer_lowbound3i_(1); y <= md_.ringbuffer_upbound3i_(1); ++y)
+  {
+    const int row = md_.ringbuffer_upbound3i_(1) - y;
+    for (int x = md_.ringbuffer_lowbound3i_(0); x <= md_.ringbuffer_upbound3i_(0); ++x)
+    {
+      const int col = x - md_.ringbuffer_lowbound3i_(0);
+
+      bool has_occ = false;
+      bool has_known = false;
+
+      for (int z = md_.ringbuffer_lowbound3i_(2); z <= md_.ringbuffer_upbound3i_(2); ++z)
+      {
+        const Eigen::Vector3i idx(x, y, z);
+        const int buf_id = globalIdx2BufIdx(idx);
+        const int inf_buf_id = globalIdx2InfBufIdx(idx);
+        const double log_odds = md_.occupancy_buffer_[buf_id];
+
+        if (log_odds > mp_.clamp_min_log_ + 1e-6)
+          has_known = true;
+
+        if (md_.occupancy_buffer_inflate_[inf_buf_id] > 0)
+        {
+          has_occ = true;
+          has_known = true;
+          break;
+        }
+      }
+
+      if (has_occ)
+      {
+        occ_image.at<cv::Vec3b>(row, col) = cv::Vec3b(0, 0, 255);
+      }
+      else if (has_known)
+      {
+        occ_image.at<cv::Vec3b>(row, col) = cv::Vec3b(0, 255, 0);
+      }
+      // else keep black as unknown
+    }
+  }
+
+  if (!window_initialized)
+  {
+    cv::namedWindow(window_name, cv::WINDOW_NORMAL);
+    window_initialized = true;
+  }
+
+  cv::Mat display_image;
+  cv::resize(occ_image, display_image, cv::Size(), 4.0, 4.0, cv::INTER_NEAREST);
+  cv::imshow(window_name, display_image);
+  cv::waitKey(1);
+}
+
 // ======================= 地面点回调：构建高程 =======================
 void GridMap::groundCloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr &msg)
 {
@@ -585,6 +655,11 @@ void GridMap::groundCloudCallback(const sensor_msgs::msg::PointCloud2::ConstShar
   pcl::fromROSMsg(*msg, ground_cloud);
   if (ground_cloud.empty()) return;
 
+
+  md_.proj_points_cnt_ = 0;
+  if (md_.proj_points_.size() < ground_cloud.size())
+      md_.proj_points_.resize(ground_cloud.size());
+
   double alpha = 0.18; // EMA 滤波器学习率，平滑底盘颠簸造成的感知跳动
 
   for (const auto &pt : ground_cloud.points)
@@ -595,26 +670,41 @@ void GridMap::groundCloudCallback(const sensor_msgs::msg::PointCloud2::ConstShar
       Eigen::Vector3d pt_w = current_r_m * pt_sensor + current_pos;
       // Eigen::Vector3d pt_w(pt.x, pt.y, pt.z);
 
+      
       Eigen::Vector3i id3d = pos2GlobalIdx(pt_w);
       Eigen::Vector2i id2d(id3d(0), id3d(1));
-
+      
       // 确保在局部地图范围内
       if (id2d(0) < md_.ringbuffer_lowbound3i_(0) || id2d(0) > md_.ringbuffer_upbound3i_(0) ||
-          id2d(1) < md_.ringbuffer_lowbound3i_(1) || id2d(1) > md_.ringbuffer_upbound3i_(1))
-          continue;
-
+      id2d(1) < md_.ringbuffer_lowbound3i_(1) || id2d(1) > md_.ringbuffer_upbound3i_(1))
+      continue;
+      
       int buf_id = globalIdx2BufIdx2D(id2d);
       double current_z = md_.elevation_buffer_[buf_id];
 
-      if (current_z == UNKNOWN_HEIGHT) {
-          md_.elevation_buffer_[buf_id] = pt_w(2);
-      } else {
-          // 梯度截断：如果新地面比原地面高出 15cm，认为是扫到了墙根的假阳性，拒绝更新
-          if (pt_w(2) - current_z > 0.15) continue; 
-          
-          md_.elevation_buffer_[buf_id] = (1.0 - alpha) * current_z + alpha * pt_w(2);
+      if (current_z == UNKNOWN_HEIGHT)
+      {
+        md_.elevation_buffer_[buf_id] = pt_w(2);
+      }
+      else
+      {
+        // 梯度截断：如果新地面比原地面高出 15cm，认为是扫到了墙根的假阳性，拒绝更新
+        if (pt_w(2) - current_z > 0.15)
+          continue;
+        md_.elevation_buffer_[buf_id] = (1.0 - alpha) * current_z + alpha * pt_w(2);
+      }
+
+      // 只有通过了高度物理校验的“真·地面点”，才有资格作为射线终点去清除幽灵
+      if (md_.proj_points_cnt_ < static_cast<int>(md_.proj_points_.size()))
+      {
+        md_.proj_points_[md_.proj_points_cnt_++] = pt_w;
       }
   }
+  // 清除动态障碍物的占用点云
+  moveRingBuffer();          
+  raycastFromCloud2D(true);    // true 代表这是地面点，射线终点不做 p_hit 膨胀，只做途经的 p_miss 清除！
+  clearAndInflateLocalMap(); 
+  md_.occ_need_update_ = true;
 }
 
 // ======================= 障碍物回调：双重交叉校验 =======================
@@ -683,11 +773,13 @@ void GridMap::obstacleCloudCallback(const sensor_msgs::msg::PointCloud2::ConstSh
 
       if (local_z == UNKNOWN_HEIGHT) {
           // 冷启动保守策略：周围连地都没有，不敢轻举妄动，当真障碍物处理
-          md_.proj_points_[md_.proj_points_cnt_++] = Eigen::Vector3d(pt_w(0), pt_w(1), pt_w(2));
+          if (md_.proj_points_cnt_ < static_cast<int>(md_.proj_points_.size()))
+            md_.proj_points_[md_.proj_points_cnt_++] = Eigen::Vector3d(pt_w(0), pt_w(1), pt_w(2));
       } else {
           // 2. 相对高度双重校验
           if (pt_w(2) - local_z > 0.15) { // 假设台阶/石头高度 > 15cm
-              md_.proj_points_[md_.proj_points_cnt_++] = Eigen::Vector3d(pt_w(0), pt_w(1), pt_w(2));
+              if (md_.proj_points_cnt_ < static_cast<int>(md_.proj_points_.size()))
+                md_.proj_points_[md_.proj_points_cnt_++] = Eigen::Vector3d(pt_w(0), pt_w(1), pt_w(2));
           } else {
               // 假阳性幽灵点！Patchwork++ 误判了平地。我们直接将其丢弃！
               // 它将无法进入下面的 Raycast 流程，也就无法增加 Log-odds 占据概率。
@@ -698,11 +790,105 @@ void GridMap::obstacleCloudCallback(const sensor_msgs::msg::PointCloud2::ConstSh
 
   // 走原版的 Raycast 占据概率更新流水线
   moveRingBuffer();          
-  raycastFromCloud();       
+  raycastFromCloud2D(false);   // false 代表这是障碍物点，射线终点做 p_hit 膨胀，途经的 p_miss 清除
   clearAndInflateLocalMap(); 
   md_.occ_need_update_ = true; 
 }
 
+
+void GridMap::rawCloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr &msg)
+{
+  if (!md_.has_odom_) return;
+
+  // 此函数接收的点云就是世界系下的全场点云（raw_cloud），不需要再变换了
+
+  pcl::PointCloud<pcl::PointXYZ> raw_cloud;
+  pcl::fromROSMsg(*msg, raw_cloud);
+  if (raw_cloud.empty()) return;
+
+  // =======================================================
+  // 核心数据结构：全场 2D 柱状统计器 (Pillar Stat)
+  // =======================================================
+  struct PillarStat {
+      double max_z = -9999.0;
+      double min_z = 9999.0;
+      std::unordered_set<int> z_voxels; // 用于统计占据的体素数量 n
+      Eigen::Vector3d rep_point;        // 能够代表这根柱子的任意一个有效物理点
+  };
+
+  std::unordered_map<int, PillarStat> pillars;
+
+  // 1. 第一遍遍历：收集全局点云的物理结构信息
+  for (const auto &pt : raw_cloud.points)
+  {
+      if (!std::isfinite(pt.x + pt.y + pt.z)) continue;
+      Eigen::Vector3d pt_w = Eigen::Vector3d(pt.x, pt.y, pt.z);
+
+      Eigen::Vector3i id3d = pos2GlobalIdx(pt_w);
+      Eigen::Vector2i id2d(id3d(0), id3d(1));
+      
+      // 滤除局部地图外的点
+      if (id2d(0) < md_.ringbuffer_lowbound3i_(0) || id2d(0) > md_.ringbuffer_upbound3i_(0) ||
+          id2d(1) < md_.ringbuffer_lowbound3i_(1) || id2d(1) > md_.ringbuffer_upbound3i_(1))
+          continue;
+
+      int buf_id2d = globalIdx2BufIdx2D(id2d);
+
+      // 更新这根柱子的最高、最低点，以及占据的 Z 轴体素
+      pillars[buf_id2d].max_z = std::max(pillars[buf_id2d].max_z, pt_w(2));
+      pillars[buf_id2d].min_z = std::min(pillars[buf_id2d].min_z, pt_w(2));
+      pillars[buf_id2d].z_voxels.insert(id3d(2));
+      pillars[buf_id2d].rep_point = pt_w; // 记录一个代表点用于发射射线
+  }
+
+  // 2. 第二遍遍历：上帝视角的中科大占据率审判
+  md_.proj_points_cnt_ = 0;
+  if (md_.proj_points_.size() < pillars.size()) 
+      md_.proj_points_.resize(pillars.size()); // 注意：现在大小只和 2D 格子数有关！
+
+  for (const auto& [buf_id2d, stat] : pillars)
+  {
+      double H = stat.max_z - stat.min_z;
+      int n = stat.z_voxels.size();
+
+      // 【过滤 1】：太扁的物体（高度差小于 10cm）
+      // 物理意义：这是平地、草皮、或者微小的石头。
+      // 因为我们有 groundCloudCallback 负责把它们更新进高程图，
+      // 所以在这里，我们绝对不把它们当成“需要躲避的墙壁”！直接无视。
+      if (H < 0.05) continue;
+
+      // 【中科大】：计算 Z 轴致密性占据率
+      double occupancy_rate = ((n + 1) * mp_.resolution_) / H;
+
+      // 【过滤 2】：假阳性面噪声（占据率 < 0.3 ~ 0.4）
+      // 物理意义：它虽然高（H > 0.10），但是极度稀疏（一根草、一团灰尘、Patchwork噪点）
+      if (occupancy_rate < 0.15) continue; 
+
+      // 【过滤 3】：太高的桥洞（最低点都高过车顶）
+      // double ground_z = getElevation(stat.rep_point(0), stat.rep_point(1));
+      // if (ground_z == UNKNOWN_HEIGHT) {
+      //     ground_z = getNearestKnownElevation(stat.rep_point(0), stat.rep_point(1), 0.5); // 盲区用周围已知地面高度兜底
+      // }
+      // if(ground_z == UNKNOWN_HEIGHT) {
+      //     ground_z =  0.0; // 连周围地面都不知道了，直接假设它在车底下，安全第一
+      // }
+      // double relative_min_z = stat.min_z - getElevation(stat.rep_point(0), stat.rep_point(1));
+
+      // if (relative_min_z > mp_.vehicle_top_height_) continue; 
+
+      // 经过三重严格审查，剩下的绝对是“致密、足够高、且会挡住车”的真墙壁/敌方战车！
+      // 【史诗级优化】：我们只把这根柱子的代表点放进 proj_points_，1 个格子只射 1 条线！
+      md_.proj_points_[md_.proj_points_cnt_++] = stat.rep_point; 
+  }
+
+  // =======================================================
+  // 执行 2D 拍扁射线清除与膨胀
+  // =======================================================
+  moveRingBuffer();          
+  raycastFromCloud2D(false);   // false: 障碍物投射，终点算 Hit，沿途算 Miss
+  clearAndInflateLocalMap(); 
+  md_.occ_need_update_ = true; 
+}
 
 
 void GridMap::extrinsicCallback(const nav_msgs::msg::Odometry::ConstSharedPtr &odom)
@@ -897,7 +1083,7 @@ void GridMap::projectDepthImage()
   md_.last_depth_image_ = md_.depth_image_;
 }
 
-void GridMap::raycastFromCloud()
+void GridMap::raycastFromCloud(bool is_ground)
 {
   if (md_.proj_points_cnt_ == 0)
     return;
@@ -921,9 +1107,26 @@ void GridMap::raycastFromCloud()
     }
     else
     {
-      vox_idx = setCacheOccupancy(pt_w, 1);
+      if (is_ground) {
+          // =======================================================
+          // 【 2.5D 光柱清除 】
+          // 如果看见了地板，直接向上拔起一根 0.8m 的清除光柱！
+          // 强行把原本射线够不到的“高空幽灵”体素拉下马。
+          // （0.8 代表战车的最高高度，你可以根据实车微调）
+          // =======================================================
+          for (double z_clear = pt_w(2); z_clear <= pt_w(2) + mp_.vehicle_top_height_* 2; z_clear += mp_.resolution_) {
+              Eigen::Vector3d clear_pt(pt_w(0), pt_w(1), z_clear);
+              if (isInBuf(clear_pt)) {
+                  setCacheOccupancy(clear_pt, 0); // 全部标记为 Miss
+              }
+          }
+          vox_idx = setCacheOccupancy(pt_w, 0); // 地面端点本身也是 Miss
+      } else {
+          vox_idx = setCacheOccupancy(pt_w, 1); // 障碍物算 Hit
+      }
       pts_num++;
     }
+
     if (vox_idx != INVALID_IDX)
     {
       if (md_.flag_rayend_[vox_idx] == md_.raycast_num_)
@@ -968,6 +1171,82 @@ void GridMap::raycastFromCloud()
     if (mp_.show_occ_time_)
   {
     RCLCPP_WARN(node_->get_logger(), "Raycast time: t2-t1=%f, t3-t2=%f, pts_num=%d", (t2 - t1).seconds(), (t3 - t2).seconds(), pts_num);
+  }
+}
+
+void GridMap::raycastFromCloud2D(bool is_ground)
+{
+  if (md_.proj_points_cnt_ == 0) return;
+  md_.cache_voxel_cnt_ = 0;
+  md_.raycast_num_ += 1;
+  RayCaster raycaster;
+  Eigen::Vector3d ray_pt, pt_w;
+  int pts_num = 0;
+  
+  // =======================================================
+  // 1. 将雷达起点强行拍扁到 Z = 0 的平面
+  // =======================================================
+  Eigen::Vector3d cam_pos_2d = md_.camera_pos_;
+  cam_pos_2d(2) = 0.0; 
+
+  for (int i = 0; i < md_.proj_points_cnt_; ++i)
+  {
+    pt_w = md_.proj_points_[i];
+    
+    // =======================================================
+    // 2. 将射线终点强行拍扁到 Z = 0 的平面
+    // =======================================================
+    pt_w(2) = 0.0; 
+
+    int vox_idx;
+    if (!isInBuf(pt_w))
+    {
+      pt_w = closetPointInMap(pt_w, cam_pos_2d); 
+      vox_idx = setCacheOccupancy(pt_w, 0); // 越界点强制算 Miss
+      pts_num++;
+    }
+    else
+    {
+      // 地面点终点算 Miss(0)，非地面点终点算 Hit(1)
+      vox_idx = setCacheOccupancy(pt_w, is_ground ? 0 : 1);
+      pts_num++;
+    }
+    
+    if (vox_idx != INVALID_IDX)
+    {
+      if (md_.flag_rayend_[vox_idx] == md_.raycast_num_) continue;
+      md_.flag_rayend_[vox_idx] = md_.raycast_num_;
+    }
+    
+    // =======================================================
+    // 3. 在纯净的 2D 栅格中执行 Bresenham 寻线算法
+    // 此时射线是贴着地面走的，绝对会贯穿动态幽灵！
+    // =======================================================
+    raycaster.setInput(pt_w / mp_.resolution_, cam_pos_2d / mp_.resolution_);
+    while (raycaster.step(ray_pt))
+    {
+      Eigen::Vector3d tmp = (ray_pt + Eigen::Vector3d(0.5, 0.5, 0.5)) * mp_.resolution_;
+      pts_num++;
+      int idx = setCacheOccupancy(tmp, 0); // 途经点算 Miss
+      if (idx != INVALID_IDX)
+      {
+        if (md_.flag_traverse_[idx] == md_.raycast_num_) break;
+        md_.flag_traverse_[idx] = md_.raycast_num_;
+      }
+    }
+  }
+  
+  // === 下面的贝叶斯概率更新保持原样 ===
+  for (int i = 0; i < md_.cache_voxel_cnt_; ++i)
+  {
+    int buf_id = globalIdx2BufIdx(md_.cache_voxel_[i]);
+    double log_update = (md_.count_hit_[buf_id] > 0) ? mp_.prob_hit_log_ : mp_.prob_miss_log_;
+    md_.count_hit_[buf_id] = md_.count_hit_and_miss_[buf_id] = 0;
+    
+    if (log_update >= 0 && md_.occupancy_buffer_[buf_id] >= mp_.clamp_max_log_) continue;
+    if (log_update <= 0 && md_.occupancy_buffer_[buf_id] <= mp_.clamp_min_log_) continue;
+    
+    md_.occupancy_buffer_[buf_id] = std::min(std::max(md_.occupancy_buffer_[buf_id] + log_update, mp_.clamp_min_log_), mp_.clamp_max_log_);
   }
 }
 

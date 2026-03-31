@@ -28,6 +28,16 @@ namespace diff_planner
     enable_stuck_detect_ = nh->declare_parameter("fsm/enable_stuck_detect", true);
 
     waypoint_num_ = nh->declare_parameter("fsm/waypoint_num", -1);
+    constexpr int kMaxWaypoints = 50;
+    if (waypoint_num_ < 0)
+    {
+      waypoint_num_ = 0;
+    }
+    else if (waypoint_num_ > kMaxWaypoints)
+    {
+      RCLCPP_WARN(node_->get_logger(), "fsm/waypoint_num=%d exceeds max %d, clamped.", waypoint_num_, kMaxWaypoints);
+      waypoint_num_ = kMaxWaypoints;
+    }
     for (int i = 0; i < waypoint_num_; i++)
     {
       waypoints_[i][0] = nh->declare_parameter("fsm/waypoint" + to_string(i) + "_x", -1.0);
@@ -584,6 +594,9 @@ namespace diff_planner
     start_pt_ = odom_pos_;
     start_vel_ = odom_vel_;
     start_acc_.setZero();
+    start_pt_(2) = 0.0;
+    start_vel_(2) = 0.0;
+    start_acc_(2) = 0.0;
 
     bool flag_random_poly_init;
     if (timesOfConsecutiveStateCalls().first == 1)
@@ -610,6 +623,9 @@ namespace diff_planner
     start_pt_ = info->traj.getPos(t_cur);
     start_vel_ = info->traj.getVel(t_cur);
     start_acc_ = info->traj.getAcc(t_cur);
+    start_pt_(2) = 0.0;
+    start_vel_(2) = 0.0;
+    start_acc_(2) = 0.0;
 
     bool success = callReboundReplan(false, false);
 
@@ -637,18 +653,29 @@ namespace diff_planner
     bool DiffReplanFSM::planNextWaypoint(const Eigen::Vector3d next_wp, bool flag_2replan)
   {
     bool success = false;
+    Eigen::Vector3d planar_wp = next_wp;
+    planar_wp(2) = 0.0;
+    Eigen::Vector3d odom_pos_planar = odom_pos_;
+    Eigen::Vector3d odom_vel_planar = odom_vel_;
+    odom_pos_planar(2) = 0.0;
+    odom_vel_planar(2) = 0.0;
     std::vector<Eigen::Vector3d> one_pt_wps;
-    one_pt_wps.push_back(next_wp);
+    one_pt_wps.push_back(planar_wp);
     success = planner_manager_->planGlobalTrajWaypoints(
-        odom_pos_, odom_vel_, Eigen::Vector3d::Zero(),
+        odom_pos_planar, odom_vel_planar, Eigen::Vector3d::Zero(),
         one_pt_wps, Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero());
     // visualization_->displayGoalPoint(next_wp, Eigen::Vector4d(0, 0.5, 0.5, 1), 0.3, 0);
     if (success)
     {
-      final_goal_ = next_wp;
+      final_goal_ = planar_wp;
       /*** display ***/
       constexpr double step_size_t = 0.1;
       int i_end = floor(planner_manager_->traj_.global_traj.duration / step_size_t);
+      if (i_end <= 0)
+      {
+        RCLCPP_WARN(node_->get_logger(), "Global trajectory duration is too short for visualization samples.");
+        i_end = 1;
+      }
       vector<Eigen::Vector3d> gloabl_traj(i_end);
       for (int i = 0; i < i_end; i++)
       {
@@ -730,7 +757,7 @@ namespace diff_planner
 
   void DiffReplanFSM::waypointCallback(const geometry_msgs::msg::PoseStamped::SharedPtr msg)
   {
-    Eigen::Vector3d end_wp(msg->pose.position.x, msg->pose.position.y, msg->pose.position.z);
+    Eigen::Vector3d end_wp(msg->pose.position.x, msg->pose.position.y, 0.0);
     if (planner_manager_->grid_map_->getInflateOccupancy(end_wp) == -1)
     {
       RCLCPP_WARN(node_->get_logger(), "The goal is outside the safe fence, ignore this goal!");
@@ -757,7 +784,7 @@ namespace diff_planner
     {
       wps_[i](0) = waypoints_[i][0];
       wps_[i](1) = waypoints_[i][1];
-      wps_[i](2) = waypoints_[i][2];
+      wps_[i](2) = 0.0;
     }
 
     for (size_t i = 0; i < (size_t)waypoint_num_; i++)
@@ -784,11 +811,11 @@ namespace diff_planner
   {
     odom_pos_(0) = msg->pose.pose.position.x;
     odom_pos_(1) = msg->pose.pose.position.y;
-    odom_pos_(2) = msg->pose.pose.position.z;
+    odom_pos_(2) = 0.0;
 
     odom_vel_(0) = msg->twist.twist.linear.x;
     odom_vel_(1) = msg->twist.twist.linear.y;
-    odom_vel_(2) = msg->twist.twist.linear.z;
+    odom_vel_(2) = 0.0;
 
     have_odom_ = true;
   }

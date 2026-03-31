@@ -79,6 +79,7 @@ namespace diff_planner
     int piece_num_;          // poly traj piece numbers
     int iter_num_;           // iteration of the solver
     std::vector<double> min_ellip_dist2_; // min trajectory distance in swarm
+    std::vector<std::vector<Eigen::Vector3d>> latest_a_star_paths_;
     bool touch_goal_;
     struct MultitopologyData_t
     {
@@ -130,6 +131,7 @@ namespace diff_planner
     inline const poly_traj::MinJerkOpt &getMinJerkOpt(void) { return jerkOpt_; }
     inline int get_cps_num_prePiece_(void) { return cps_num_prePiece_; }
     inline double get_swarm_clearance_(void) { return swarm_clearance_; }
+    inline const std::vector<std::vector<Eigen::Vector3d>> &getLatestAStarPaths(void) const { return latest_a_star_paths_; }
 
     /* main planning API */
     bool optimizeTrajectory(const Eigen::MatrixXd &iniState, const Eigen::MatrixXd &finState,

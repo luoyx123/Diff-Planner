@@ -146,9 +146,15 @@ ASTAR_RET AStar::AstarSearch(const double step_size, Vector3d start_pt, Vector3d
     const auto time_1 = std::chrono::steady_clock::now();
     ++rounds_;
 
+    // =======================================================
+    // [2.5D 魔改] 第 1 步：强制拍扁起止点，锁定 2D 搜索平面
+    // =======================================================
+    start_pt(2) = 0.0;
+    end_pt(2) = 0.0;
+
     step_size_ = step_size;
     inv_step_size_ = 1 / step_size;
-    center_ = (start_pt + end_pt) / 2;
+    center_ = (start_pt + end_pt) / 2; // 此时 center_ 的 Z 也必然是 0.0
 
     Vector3i start_idx, end_idx;
     if (!ConvertToIndexAndAdjustStartEndPoints(start_pt, end_pt, start_idx, end_idx))
@@ -204,57 +210,74 @@ ASTAR_RET AStar::AstarSearch(const double step_size, Vector3d start_pt, Vector3d
 
         for (int dx = -1; dx <= 1; dx++)
             for (int dy = -1; dy <= 1; dy++)
-                for (int dz = -1; dz <= 1; dz++)
+            {
+                int dz = 0;
+                if (dx == 0 && dy == 0)
+                    continue;
+                
+                Vector3i neighborIdx;
+                neighborIdx(0) = (current->index)(0) + dx;
+                neighborIdx(1) = (current->index)(1) + dy;
+                neighborIdx(2) = (current->index)(2) + dz;
+
+                if (neighborIdx(0) < 1 || neighborIdx(0) >= POOL_SIZE_(0) - 1 || neighborIdx(1) < 1 || neighborIdx(1) >= POOL_SIZE_(1) - 1 || neighborIdx(2) < 1 || neighborIdx(2) >= POOL_SIZE_(2) - 1)
                 {
-                    if (dx == 0 && dy == 0 && dz == 0)
-                        continue;
+                    continue;
+                }
 
-                    Vector3i neighborIdx;
-                    neighborIdx(0) = (current->index)(0) + dx;
-                    neighborIdx(1) = (current->index)(1) + dy;
-                    neighborIdx(2) = (current->index)(2) + dz;
+                neighborPtr = GridNodeMap_[neighborIdx(0)][neighborIdx(1)][neighborIdx(2)];
+                neighborPtr->index = neighborIdx;
 
-                    if (neighborIdx(0) < 1 || neighborIdx(0) >= POOL_SIZE_(0) - 1 || neighborIdx(1) < 1 || neighborIdx(1) >= POOL_SIZE_(1) - 1 || neighborIdx(2) < 1 || neighborIdx(2) >= POOL_SIZE_(2) - 1)
-                    {
-                        continue;
-                    }
+                bool flag_explored = neighborPtr->rounds == rounds_;
 
-                    neighborPtr = GridNodeMap_[neighborIdx(0)][neighborIdx(1)][neighborIdx(2)];
-                    neighborPtr->index = neighborIdx;
+                if (flag_explored && neighborPtr->state == GridNode::CLOSEDSET)
+                {
+                    continue; //in closed set.
+                }
 
-                    bool flag_explored = neighborPtr->rounds == rounds_;
+                neighborPtr->rounds = rounds_;
 
-                    if (flag_explored && neighborPtr->state == GridNode::CLOSEDSET)
-                    {
-                        continue; //in closed set.
-                    }
-
-                    neighborPtr->rounds = rounds_;
-
-                    if (checkOccupancy(Index2Coord(neighborPtr->index)))
-                    {
-                        continue;
-                    }
-
-                    double static_cost = sqrt(dx * dx + dy * dy + dz * dz);
-                    tentative_gScore = current->gScore + static_cost;
-
-                    if (!flag_explored)
-                    {
-                        //discover a new node
-                        neighborPtr->state = GridNode::OPENSET;
-                        neighborPtr->cameFrom = current;
-                        neighborPtr->gScore = tentative_gScore;
-                        neighborPtr->fScore = tentative_gScore + getHeu(neighborPtr, endPtr);
-                        openSet_.push(neighborPtr); //put neighbor in open set and record it.
-                    }
-                    else if (tentative_gScore < neighborPtr->gScore)
-                    { //in open set and need update
-                        neighborPtr->cameFrom = current;
-                        neighborPtr->gScore = tentative_gScore;
-                        neighborPtr->fScore = tentative_gScore + getHeu(neighborPtr, endPtr);
+                // =======================================================
+                // [2.5D 魔改] 第 3 步：地形高程梯度审查 (台阶与悬崖拒止)
+                // =======================================================
+                Vector3d current_pos = Index2Coord(current->index);
+                Vector3d neighbor_pos = Index2Coord(neighborIdx);
+                
+                double current_z = grid_map_->getElevation(current_pos(0), current_pos(1));
+                double neighbor_z = grid_map_->getElevation(neighbor_pos(0), neighbor_pos(1));
+                
+                // 如果两点都在已建图区域，计算高程差
+                if (current_z != -999.0 && neighbor_z != -999.0) {
+                    // 假设底盘最大越障高度为 15cm
+                    if (std::abs(neighbor_z - current_z) > 0.15) {
+                        continue; // 物理拒止！台阶过高或悬崖太深，直接视为此路不通
                     }
                 }
+
+                if (checkOccupancy(neighbor_pos))
+                {
+                    continue;
+                }
+
+                double static_cost = sqrt(dx * dx + dy * dy + dz * dz);
+                tentative_gScore = current->gScore + static_cost;
+
+                if (!flag_explored)
+                {
+                    //discover a new node
+                    neighborPtr->state = GridNode::OPENSET;
+                    neighborPtr->cameFrom = current;
+                    neighborPtr->gScore = tentative_gScore;
+                    neighborPtr->fScore = tentative_gScore + getHeu(neighborPtr, endPtr);
+                    openSet_.push(neighborPtr); //put neighbor in open set and record it.
+                }
+                else if (tentative_gScore < neighborPtr->gScore)
+                { //in open set and need update
+                    neighborPtr->cameFrom = current;
+                    neighborPtr->gScore = tentative_gScore;
+                    neighborPtr->fScore = tentative_gScore + getHeu(neighborPtr, endPtr);
+                }
+            }
         const auto time_2 = std::chrono::steady_clock::now();
         const double elapsed = std::chrono::duration<double>(time_2 - time_1).count();
         if (elapsed > 0.2)
@@ -278,7 +301,14 @@ vector<Vector3d> AStar::getPath()
     vector<Vector3d> path;
 
     for (auto ptr : gridPath_)
-        path.push_back(Index2Coord(ptr->index));
+    {
+        Vector3d pt = Index2Coord(ptr->index);
+        // =======================================================
+        // [2.5D 魔改] 确保输出给 MINCO 的引导点 Z 坐标绝对为 0
+        // =======================================================
+        pt(2) = 0.0;
+        path.push_back(pt);
+    }
 
     reverse(path.begin(), path.end());
     return path;
