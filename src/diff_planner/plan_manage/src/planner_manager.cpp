@@ -27,6 +27,15 @@ namespace diff_planner
     pp_.drone_id = nh->declare_parameter("manager/drone_id", -1);
     max_init_piece_num_ = std::clamp(static_cast<int>(nh->declare_parameter("manager/max_init_piece_num", 64L)), 2, 256);
     max_global_waypoint_num_ = std::clamp(static_cast<int>(nh->declare_parameter("manager/max_global_waypoint_num", 64L)), 2, 256);
+    enable_turn_time_allocation_ = nh->declare_parameter("manager/enable_turn_time_allocation", true);
+    turn_time_k_dist_ = nh->declare_parameter("manager/turn_time_k_dist", 1.0);
+    turn_time_k_yaw_ = nh->declare_parameter("manager/turn_time_k_yaw", 0.5);
+    turn_time_vmax_ = nh->declare_parameter("manager/turn_time_vmax", pp_.max_vel_);
+    turn_time_amax_ = nh->declare_parameter("manager/turn_time_amax", pp_.max_acc_);
+    turn_time_min_piece_dt_ = nh->declare_parameter("manager/turn_time_min_piece_dt", 0.08);
+    enable_relaxed_init_minco_ = nh->declare_parameter("manager/enable_relaxed_init_minco", true);
+    relaxed_init_time_scale_ = nh->declare_parameter("manager/relaxed_init_time_scale", 1.15);
+    enable_frontend_time_debug_ = nh->declare_parameter("manager/enable_frontend_time_debug", false);
     init_innerPs_buf_.resize(3, max_init_piece_num_ - 1);
     init_piece_dur_buf_.resize(max_init_piece_num_);
     global_innerPts_buf_.resize(3, max_global_waypoint_num_ - 1);
@@ -240,6 +249,176 @@ namespace diff_planner
       headState << start_pt_planar, start_vel_planar, start_acc_planar;
       tailState << local_target_pt_planar, local_target_vel_planar, Eigen::Vector3d::Zero();
 
+      auto applyTurnAwareTimeAndGenerate = [&](auto innerPsView, int piece_nums)
+      {
+        auto piece_dur_vec = init_piece_dur_buf_.head(piece_nums);
+
+        if (enable_turn_time_allocation_)
+        {
+          std::vector<Eigen::Vector3d> knots;
+          knots.reserve(piece_nums + 1);
+          knots.push_back(start_pt_planar);
+          for (int i = 0; i < innerPsView.cols(); ++i)
+          {
+            knots.push_back(innerPsView.col(i));
+          }
+          knots.push_back(local_target_pt_planar);
+
+          std::vector<double> seg_w(piece_nums, 0.0);
+          std::vector<double> turn_angles(piece_nums + 1, 0.0);
+
+          double s1 = 0.0;
+          for (int i = 0; i < piece_nums; ++i)
+          {
+            const Eigen::Vector3d d = knots[i + 1] - knots[i];
+            const double len = d.norm();
+            s1 += len;
+            seg_w[i] = std::max(1e-6, turn_time_k_dist_ * len);
+          }
+
+          double s2 = 0.0;
+          for (int i = 1; i < piece_nums; ++i)
+          {
+            Eigen::Vector3d v1 = knots[i] - knots[i - 1];
+            Eigen::Vector3d v2 = knots[i + 1] - knots[i];
+            v1(2) = 0.0;
+            v2(2) = 0.0;
+            const double n1 = v1.norm();
+            const double n2 = v2.norm();
+            if (n1 > 1e-6 && n2 > 1e-6)
+            {
+              const double c = std::clamp(v1.dot(v2) / (n1 * n2), -1.0, 1.0);
+              const double ang = std::acos(c);
+              turn_angles[i] = ang;
+              s2 += ang;
+            }
+          }
+
+          for (int i = 0; i < piece_nums; ++i)
+          {
+            const double ang_l = (i > 0) ? turn_angles[i] : 0.0;
+            const double ang_r = (i < piece_nums - 1) ? turn_angles[i + 1] : 0.0;
+            seg_w[i] += 0.5 * turn_time_k_yaw_ * (ang_l + ang_r);
+          }
+
+          const double s = std::max(1e-6, turn_time_k_dist_ * s1 + turn_time_k_yaw_ * s2);
+          const double v_ref = std::max(1e-3, turn_time_vmax_);
+          const double a_ref = std::max(1e-3, turn_time_amax_);
+          const double t_acc = v_ref / a_ref;
+          const double s_acc = 0.5 * a_ref * t_acc * t_acc;
+          double total_t = 0.0;
+          if (s < 2.0 * s_acc)
+          {
+            total_t = 2.0 * std::sqrt(s / a_ref);
+          }
+          else
+          {
+            total_t = 2.0 * t_acc + (s - 2.0 * s_acc) / v_ref;
+          }
+
+          total_t = std::max(total_t, piece_nums * std::max(0.02, turn_time_min_piece_dt_));
+
+          double sum_w = 0.0;
+          for (double w : seg_w)
+          {
+            sum_w += std::max(1e-6, w);
+          }
+          if (sum_w < 1e-6)
+          {
+            piece_dur_vec.setConstant(total_t / piece_nums);
+          }
+          else
+          {
+            const double min_dt = std::max(0.02, turn_time_min_piece_dt_);
+            double sum_dt = 0.0;
+            for (int i = 0; i < piece_nums; ++i)
+            {
+              const double dt = std::max(min_dt, total_t * seg_w[i] / sum_w);
+              piece_dur_vec(i) = dt;
+              sum_dt += dt;
+            }
+            if (sum_dt > 1e-6)
+            {
+              piece_dur_vec *= (total_t / sum_dt);
+            }
+          }
+
+          if (enable_frontend_time_debug_)
+          {
+            const double dt_min = piece_dur_vec.minCoeff();
+            const double dt_max = piece_dur_vec.maxCoeff();
+            const double dt_mean = piece_dur_vec.sum() / std::max(1, piece_nums);
+            RCLCPP_INFO(node_->get_logger(),
+                        "[FRONTEND_TA] pieces=%d s1=%.3f s2=%.3f total_t=%.3f dt[min/mean/max]=[%.3f/%.3f/%.3f] k=[%.2f,%.2f] vmax=%.2f amax=%.2f",
+                        piece_nums, s1, s2, total_t, dt_min, dt_mean, dt_max,
+                        turn_time_k_dist_, turn_time_k_yaw_, v_ref, a_ref);
+          }
+        }
+        else
+        {
+          piece_dur_vec.setConstant(ts);
+
+          if (enable_frontend_time_debug_)
+          {
+            RCLCPP_INFO(node_->get_logger(),
+                        "[FRONTEND_TA] disabled, uniform dt=%.3f, pieces=%d",
+                        ts, piece_nums);
+          }
+        }
+
+        if (enable_relaxed_init_minco_)
+        {
+          poly_traj::MinJerkOpt relaxed_mjo;
+          relaxed_mjo.reset(headState, tailState, piece_nums);
+          auto relax_dur = init_piece_dur_buf_.head(piece_nums);
+          relax_dur = piece_dur_vec * std::max(1.0, relaxed_init_time_scale_);
+          relaxed_mjo.generate(innerPsView, relax_dur);
+
+          const double target_total_t = std::max(piece_dur_vec.sum(), piece_nums * std::max(0.02, turn_time_min_piece_dt_));
+          int refined_piece_nums = std::max(2, static_cast<int>(std::round(target_total_t / std::max(0.03, ts))));
+          refined_piece_nums = std::min(refined_piece_nums, max_init_piece_num_);
+
+          auto refined_innerPs = init_innerPs_buf_.leftCols(refined_piece_nums - 1);
+          auto refined_dur = init_piece_dur_buf_.head(refined_piece_nums);
+          const double dt = target_total_t / refined_piece_nums;
+          refined_dur.setConstant(std::max(std::max(0.02, turn_time_min_piece_dt_), dt));
+
+          poly_traj::Trajectory relaxed_traj = relaxed_mjo.getTraj();
+          const double relax_total = std::max(1e-6, relaxed_traj.getTotalDuration());
+          for (int i = 0; i < refined_piece_nums - 1; ++i)
+          {
+            const double t_q = std::clamp((i + 1) * dt, 0.0, relax_total);
+            refined_innerPs.col(i) = relaxed_traj.getPos(t_q);
+            refined_innerPs(2, i) = 0.0;
+          }
+
+          if (enable_frontend_time_debug_)
+          {
+            const double dt_min = refined_dur.minCoeff();
+            const double dt_max = refined_dur.maxCoeff();
+            const double dt_mean = refined_dur.sum() / std::max(1, refined_piece_nums);
+            RCLCPP_INFO(node_->get_logger(),
+                        "[FRONTEND_RELAX] enabled scale=%.2f piece_in=%d piece_out=%d relax_total=%.3f out_total=%.3f dt[min/mean/max]=[%.3f/%.3f/%.3f]",
+                        std::max(1.0, relaxed_init_time_scale_), piece_nums, refined_piece_nums,
+                        relax_total, refined_dur.sum(), dt_min, dt_mean, dt_max);
+          }
+
+          initMJO.reset(headState, tailState, refined_piece_nums);
+          initMJO.generate(refined_innerPs, refined_dur);
+          return;
+        }
+
+        if (enable_frontend_time_debug_)
+        {
+          RCLCPP_INFO(node_->get_logger(),
+                      "[FRONTEND_RELAX] disabled, direct init piece_num=%d total_t=%.3f",
+                      piece_nums, piece_dur_vec.sum());
+        }
+
+        initMJO.reset(headState, tailState, piece_nums);
+        initMJO.generate(innerPsView, piece_dur_vec);
+      };
+
       // /* determined or random inner point */
       // if (!flag_randomPolyTraj)
       // {
@@ -337,10 +516,7 @@ namespace diff_planner
           }
         }
 
-        auto piece_dur_vec = init_piece_dur_buf_.head(piece_nums);
-        piece_dur_vec.setConstant(ts);
-        initMJO.reset(headState, tailState, piece_nums);
-        initMJO.generate(innerPs, piece_dur_vec);
+        applyTurnAwareTimeAndGenerate(innerPs, piece_nums);
       }
       else
       {
@@ -419,10 +595,7 @@ namespace diff_planner
           }
         }
 
-        auto piece_dur_vec = init_piece_dur_buf_.head(piece_nums);
-        piece_dur_vec.setConstant(ts);
-        initMJO.reset(headState, tailState, piece_nums);
-        initMJO.generate(innerPs, piece_dur_vec);
+        applyTurnAwareTimeAndGenerate(innerPs, piece_nums);
       }
     }
     else /*** case 2: initialize from previous optimal trajectory ***/

@@ -125,6 +125,15 @@
         <param name="manager/drone_id" value="$(arg drone_id)"/>
         <param name="manager/max_init_piece_num" value="64" type="int"/>
         <param name="manager/max_global_waypoint_num" value="64" type="int"/>
+        <param name="manager/enable_turn_time_allocation" value="true" type="bool"/>
+        <param name="manager/turn_time_k_dist" value="1.0" type="double"/>
+        <param name="manager/turn_time_k_yaw" value="0.5" type="double"/>
+        <param name="manager/turn_time_vmax" value="$(arg max_vel)" type="double"/>
+        <param name="manager/turn_time_amax" value="$(arg max_acc)" type="double"/>
+        <param name="manager/turn_time_min_piece_dt" value="0.08" type="double"/>
+        <param name="manager/enable_relaxed_init_minco" value="true" type="bool"/>
+        <param name="manager/relaxed_init_time_scale" value="1.15" type="double"/>
+        <param name="manager/enable_frontend_time_debug" value="false" type="bool"/>
         <!-- trajectory optimization -->
         <param name="optimization/constraint_points_perPiece" value="5" type="int"/>
         <param name="optimization/weight_obstacle" value="10000.0" type="double"/>

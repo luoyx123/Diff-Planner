@@ -70,6 +70,15 @@ namespace diff_planner
 
     int max_init_piece_num_{64};
     int max_global_waypoint_num_{64};
+    bool enable_turn_time_allocation_{true};
+    double turn_time_k_dist_{1.0};
+    double turn_time_k_yaw_{0.5};
+    double turn_time_vmax_{1.0};
+    double turn_time_amax_{1.0};
+    double turn_time_min_piece_dt_{0.08};
+    bool enable_relaxed_init_minco_{true};
+    double relaxed_init_time_scale_{1.15};
+    bool enable_frontend_time_debug_{false};
 
     // Pre-allocated buffers for high-frequency replanning to avoid heap churn.
     Eigen::Matrix<double, 3, Eigen::Dynamic, Eigen::ColMajor, 3, 255> init_innerPs_buf_;
