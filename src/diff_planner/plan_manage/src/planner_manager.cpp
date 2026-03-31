@@ -25,6 +25,12 @@ namespace diff_planner
     pp_.planning_horizen_ = nh->declare_parameter("manager/planning_horizon", 5.0);
     pp_.use_multitopology_trajs = nh->declare_parameter("manager/use_multitopology_trajs", false);
     pp_.drone_id = nh->declare_parameter("manager/drone_id", -1);
+    max_init_piece_num_ = std::clamp(static_cast<int>(nh->declare_parameter("manager/max_init_piece_num", 64L)), 2, 256);
+    max_global_waypoint_num_ = std::clamp(static_cast<int>(nh->declare_parameter("manager/max_global_waypoint_num", 64L)), 2, 256);
+    init_innerPs_buf_.resize(3, max_init_piece_num_ - 1);
+    init_piece_dur_buf_.resize(max_init_piece_num_);
+    global_innerPts_buf_.resize(3, max_global_waypoint_num_ - 1);
+    global_time_vec_buf_.resize(max_global_waypoint_num_);
 
     grid_map_.reset(new GridMap);
     grid_map_->initMap(nh);
@@ -300,18 +306,41 @@ namespace diff_planner
 
         // 先用起终点直线距离估一个基础段数，后续若有全局参考会再按弧长重估。
       int piece_nums = std::max(2, static_cast<int>(std::round((start_pt_planar - local_target_pt_planar).norm() / pp_.polyTraj_piece_length)));
-      Eigen::MatrixXd innerPs;
 
       if (!has_valid_global_ref)
       {
         // Fallback: no reliable global reference yet, initialize by straight interpolation.
-        innerPs.resize(3, piece_nums - 1);
+        if (piece_nums > max_init_piece_num_)
+        {
+          RCLCPP_WARN(node_->get_logger(), "piece_nums=%d exceeds max_init_piece_num=%d, clamp applied", piece_nums, max_init_piece_num_);
+          piece_nums = max_init_piece_num_;
+        }
+        auto innerPs = init_innerPs_buf_.leftCols(piece_nums - 1);
         for (int i = 0; i < piece_nums - 1; ++i)
         {
           const double alpha = static_cast<double>(i + 1) / static_cast<double>(piece_nums);
           innerPs.col(i) = (1.0 - alpha) * start_pt_planar + alpha * local_target_pt_planar;
           innerPs(2, i) = 0.0;
         }
+
+        if (flag_randomPolyTraj)
+        {
+          for (int i = 0; i < innerPs.cols(); ++i)
+          {
+            Eigen::Vector3d rand_dir = Eigen::Vector3d::Random();
+            rand_dir(2) = 0.0;
+            const double nrm = rand_dir.norm();
+            if (nrm > 1e-6)
+            {
+              innerPs.col(i) += (rand_dir / nrm) * 0.2 * ((((double)rand()) / RAND_MAX) - 0.5);
+            }
+          }
+        }
+
+        auto piece_dur_vec = init_piece_dur_buf_.head(piece_nums);
+        piece_dur_vec.setConstant(ts);
+        initMJO.reset(headState, tailState, piece_nums);
+        initMJO.generate(innerPs, piece_dur_vec);
       }
       else
       {
@@ -357,7 +386,12 @@ namespace diff_planner
         arc_len += (local_target_pt_planar - last_p).norm();
 
         piece_nums = std::max(2, static_cast<int>(std::round(arc_len / pp_.polyTraj_piece_length)));
-        innerPs.resize(3, piece_nums - 1);
+        if (piece_nums > max_init_piece_num_)
+        {
+          RCLCPP_WARN(node_->get_logger(), "piece_nums=%d exceeds max_init_piece_num=%d, clamp applied", piece_nums, max_init_piece_num_);
+          piece_nums = max_init_piece_num_;
+        }
+        auto innerPs = init_innerPs_buf_.leftCols(piece_nums - 1);
 
         // 在 [t_s, t_e] 等间隔抽取内部控制点：
         // 注意 piece_nums 段对应 piece_nums-1 个内部点。
@@ -369,26 +403,27 @@ namespace diff_planner
           innerPs.col(i) = traj_.global_traj.traj.getPos(t);
           innerPs(2, i) = 0.0;
         }
-      }
 
-      // Keep tiny random perturbation for deadlock escape, but avoid near-zero normalize instability.
-      if (flag_randomPolyTraj)
-      {
-        for (int i = 0; i < innerPs.cols(); ++i)
+        // Keep tiny random perturbation for deadlock escape, but avoid near-zero normalize instability.
+        if (flag_randomPolyTraj)
         {
-          Eigen::Vector3d rand_dir = Eigen::Vector3d::Random();
-          rand_dir(2) = 0.0;
-          const double nrm = rand_dir.norm();
-          if (nrm > 1e-6)
+          for (int i = 0; i < innerPs.cols(); ++i)
           {
-            innerPs.col(i) += (rand_dir / nrm) * 0.2 * ((((double)rand()) / RAND_MAX) - 0.5);
+            Eigen::Vector3d rand_dir = Eigen::Vector3d::Random();
+            rand_dir(2) = 0.0;
+            const double nrm = rand_dir.norm();
+            if (nrm > 1e-6)
+            {
+              innerPs.col(i) += (rand_dir / nrm) * 0.2 * ((((double)rand()) / RAND_MAX) - 0.5);
+            }
           }
         }
-      }
 
-      Eigen::VectorXd piece_dur_vec = Eigen::VectorXd::Constant(piece_nums, ts);
-      initMJO.reset(headState, tailState, piece_nums);
-      initMJO.generate(innerPs, piece_dur_vec);
+        auto piece_dur_vec = init_piece_dur_buf_.head(piece_nums);
+        piece_dur_vec.setConstant(ts);
+        initMJO.reset(headState, tailState, piece_nums);
+        initMJO.generate(innerPs, piece_dur_vec);
+      }
     }
     else /*** case 2: initialize from previous optimal trajectory ***/
     {
@@ -411,10 +446,16 @@ namespace diff_planner
       int piece_nums = ceil((start_pt_planar - local_target_pt_planar).norm() / pp_.polyTraj_piece_length);
       if (piece_nums < 2)
         piece_nums = 2;
+      if (piece_nums > max_init_piece_num_)
+      {
+        RCLCPP_WARN(node_->get_logger(), "piece_nums=%d exceeds max_init_piece_num=%d, clamp applied", piece_nums, max_init_piece_num_);
+        piece_nums = max_init_piece_num_;
+      }
 
       Eigen::Matrix3d headState, tailState;
-      Eigen::MatrixXd innerPs(3, piece_nums - 1);
-      Eigen::VectorXd piece_dur_vec = Eigen::VectorXd::Constant(piece_nums, t_to_lc_tgt / piece_nums);
+      auto innerPs = init_innerPs_buf_.leftCols(piece_nums - 1);
+      auto piece_dur_vec = init_piece_dur_buf_.head(piece_nums);
+      piece_dur_vec.setConstant(t_to_lc_tgt / piece_nums);
       headState << start_pt_planar, start_vel_planar, start_acc_planar;
       tailState << local_target_pt_planar, local_target_vel_planar, Eigen::Vector3d::Zero();
 
@@ -597,82 +638,88 @@ namespace diff_planner
     Eigen::Matrix<double, 3, 3> headState, tailState;
     headState << start_pos_planar, start_vel_planar, start_acc_planar;
     tailState << planar_waypoints.back(), end_vel_planar, end_acc_planar;
-    Eigen::MatrixXd innerPts;
-
-    if (planar_waypoints.size() > 1)
+    const int wp_num = static_cast<int>(planar_waypoints.size());
+    if (wp_num > max_global_waypoint_num_)
     {
+      RCLCPP_WARN(node_->get_logger(), "waypoint_num=%d exceeds max_global_waypoint_num=%d, clamp applied", wp_num, max_global_waypoint_num_);
+    }
+    const int wp_used = std::min(wp_num, max_global_waypoint_num_);
 
-      innerPts.resize(3, planar_waypoints.size() - 1);
-      for (int i = 0; i < (int)planar_waypoints.size() - 1; ++i)
+    if (wp_used > 1)
+    {
+      auto innerPts = global_innerPts_buf_.leftCols(wp_used - 1);
+      for (int i = 0; i < wp_used - 1; ++i)
       {
         innerPts.col(i) = planar_waypoints[i];
+      }
+      globalMJO.reset(headState, tailState, wp_used);
+
+      double des_vel = pp_.max_vel_ / 1.5;
+      auto time_vec = global_time_vec_buf_.head(wp_used);
+
+      for (int j = 0; j < 2; ++j)
+      {
+        for (int i = 0; i < wp_used; ++i)
+        {
+          double dist = (i == 0) ? (planar_waypoints[0] - start_pos_planar).norm()
+                                 : (planar_waypoints[i] - planar_waypoints[i - 1]).norm();
+
+          Eigen::Vector3d dir_pre, dir_next;
+          Eigen::Vector3d segment_vec = (i == 0) ? (planar_waypoints[0] - start_pos_planar)
+                                                 : (planar_waypoints[i] - planar_waypoints[i - 1]);
+        
+          double turn_time = 0.0;
+          if (segment_vec.norm() > 1e-4)
+          {
+            dir_next = segment_vec.normalized();
+            if (i == 0)
+            {
+              dir_pre = (start_vel_planar.norm() > 0.1) ? start_vel_planar.normalized() : dir_next;
+            }
+            else
+            {
+              Eigen::Vector3d pre_segment_vec = (i == 1) ? (planar_waypoints[0] - start_pos_planar)
+                                                         : (planar_waypoints[i - 1] - planar_waypoints[i - 2]);
+              dir_pre = (pre_segment_vec.norm() > 1e-4) ? pre_segment_vec.normalized() : dir_next;
+            }
+
+            double delta_yaw = acos(std::clamp(dir_pre.dot(dir_next), -1.0, 1.0));
+            turn_time = delta_yaw / (pp_.max_vel_ / 0.5);
+          }
+
+          time_vec(i) = dist / des_vel + turn_time;
+
+          if (std::isnan(time_vec(i)) || time_vec(i) < 0.1)
+          {
+            time_vec(i) = 0.1;
+          }
+        }
+
+        globalMJO.generate(innerPts, time_vec);
+
+        if (globalMJO.getTraj().getMaxVelRate() < pp_.max_vel_ ||
+            start_vel_planar.norm() > pp_.max_vel_ ||
+            end_vel_planar.norm() > pp_.max_vel_)
+        {
+          break;
+        }
+
+        if (j == 2)
+        {
+          RCLCPP_WARN(node_->get_logger(), "Global traj MaxVel = %f > set_max_vel", globalMJO.getTraj().getMaxVelRate());
+          cout << "headState=" << endl
+               << headState << endl;
+          cout << "tailState=" << endl
+               << tailState << endl;
+        }
+
+        des_vel /= 1.5;
       }
     }
     else
     {
-      if (innerPts.size() != 0)
-      {
-        RCLCPP_ERROR(node_->get_logger(), "innerPts.size() != 0");
-      }
-    }
-
-    globalMJO.reset(headState, tailState, planar_waypoints.size());
-
-    double des_vel = pp_.max_vel_ / 1.5;
-    Eigen::VectorXd time_vec(planar_waypoints.size());
-
-    for (int j = 0; j < 2; ++j)
-    {
-      for (size_t i = 0; i < planar_waypoints.size(); ++i)
-      {
-        double dist = (i == 0) ? (planar_waypoints[0] - start_pos_planar).norm()
-                               : (planar_waypoints[i] - planar_waypoints[i - 1]).norm();
-
-        Eigen::Vector3d dir_pre, dir_next;
-        Eigen::Vector3d segment_vec = (i == 0) ? (planar_waypoints[0] - start_pos_planar) 
-                                               : (planar_waypoints[i] - planar_waypoints[i - 1]);
-        
-        double turn_time = 0.0;
-        if (segment_vec.norm() > 1e-4) {
-            dir_next = segment_vec.normalized();
-            if (i == 0) {
-                dir_pre = (start_vel_planar.norm() > 0.1) ? start_vel_planar.normalized() : dir_next;
-            } else {
-                Eigen::Vector3d pre_segment_vec = (i == 1) ? (planar_waypoints[0] - start_pos_planar) 
-                                                           : (planar_waypoints[i - 1] - planar_waypoints[i - 2]);
-                dir_pre = (pre_segment_vec.norm() > 1e-4) ? pre_segment_vec.normalized() : dir_next;
-            }
-            
-            double delta_yaw = acos(std::clamp(dir_pre.dot(dir_next), -1.0, 1.0));
-            turn_time = delta_yaw / (pp_.max_vel_ / 0.5); 
-        }
-
-        time_vec(i) = dist / des_vel + turn_time;
-        
-        if (std::isnan(time_vec(i)) || time_vec(i) < 0.1) {
-            time_vec(i) = 0.1;
-        }
-      }
-
-      globalMJO.generate(innerPts, time_vec);
-
-      if (globalMJO.getTraj().getMaxVelRate() < pp_.max_vel_ ||
-          start_vel_planar.norm() > pp_.max_vel_ ||
-          end_vel_planar.norm() > pp_.max_vel_)
-      {
-        break;
-      }
-
-      if (j == 2)
-      {
-        RCLCPP_WARN(node_->get_logger(), "Global traj MaxVel = %f > set_max_vel", globalMJO.getTraj().getMaxVelRate());
-        cout << "headState=" << endl
-             << headState << endl;
-        cout << "tailState=" << endl
-             << tailState << endl;
-      }
-
-      des_vel /= 1.5;
+      RCLCPP_ERROR(node_->get_logger(), "waypoint_num too small for global planning: %d", wp_used);
+      return false;
     }
 
     auto time_now = node_->now();

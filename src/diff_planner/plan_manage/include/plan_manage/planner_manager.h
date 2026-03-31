@@ -68,6 +68,15 @@ namespace diff_planner
 
     PolyTrajOptimizer::Ptr ploy_traj_opt_;
 
+    int max_init_piece_num_{64};
+    int max_global_waypoint_num_{64};
+
+    // Pre-allocated buffers for high-frequency replanning to avoid heap churn.
+    Eigen::Matrix<double, 3, Eigen::Dynamic, Eigen::ColMajor, 3, 255> init_innerPs_buf_;
+    Eigen::Matrix<double, Eigen::Dynamic, 1, 0, 256, 1> init_piece_dur_buf_;
+    Eigen::Matrix<double, 3, Eigen::Dynamic, Eigen::ColMajor, 3, 255> global_innerPts_buf_;
+    Eigen::Matrix<double, Eigen::Dynamic, 1, 0, 256, 1> global_time_vec_buf_;
+
     int continous_failures_count_{0};
 
   public:

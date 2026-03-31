@@ -123,6 +123,8 @@
         <param name="manager/planning_horizon" value="$(arg planning_horizon)" type="double"/>
         <param name="manager/use_multitopology_trajs" value="false" type="bool"/>
         <param name="manager/drone_id" value="$(arg drone_id)"/>
+        <param name="manager/max_init_piece_num" value="64" type="int"/>
+        <param name="manager/max_global_waypoint_num" value="64" type="int"/>
         <!-- trajectory optimization -->
         <param name="optimization/constraint_points_perPiece" value="5" type="int"/>
         <param name="optimization/weight_obstacle" value="10000.0" type="double"/>

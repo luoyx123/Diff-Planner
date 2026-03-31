@@ -106,6 +106,8 @@ def generate_launch_description():
             "manager/planning_horizon": LaunchConfiguration("planning_horizon"),
             "manager/use_multitopology_trajs": False,
             "manager/drone_id": LaunchConfiguration("drone_id"),
+            "manager/max_init_piece_num": 64,
+            "manager/max_global_waypoint_num": 64,
             "optimization/constraint_points_perPiece": 5,
             "optimization/weight_obstacle": 10000.0,
             "optimization/weight_obstacle_soft": 5000.0,

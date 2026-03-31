@@ -1146,8 +1146,9 @@ namespace poly_traj
             return;
         }
 
-        inline void generate(const Eigen::MatrixXd &inPs,
-                             const Eigen::VectorXd &ts)
+        template <typename DerivedP, typename DerivedT>
+        inline void generate(const Eigen::MatrixBase<DerivedP> &inPs,
+                             const Eigen::MatrixBase<DerivedT> &ts)
         {
             if (inPs.cols() == 0)
             {
