@@ -63,6 +63,9 @@
         <param name="fsm/mondify_final_goal" value="true"/>
         <!-- Enable stuck detection mechanism to handle deadlock situations -->
         <param name="fsm/enable_stuck_detect" value="true"/>
+        <param name="fsm/enable_external_replan_trigger" value="true" type="bool"/>
+        <param name="fsm/external_replan_min_interval" value="0.2" type="double"/>
+        <param name="fsm/external_replan_topic" value="/tracking/replan" type="string"/>
         <param name="fsm/waypoint_num" value="$(arg point_num)" type="int"/>
         <param name="fsm/waypoint0_x" value="$(arg point0_x)" type="double"/>
         <param name="fsm/waypoint0_y" value="$(arg point0_y)" type="double"/>

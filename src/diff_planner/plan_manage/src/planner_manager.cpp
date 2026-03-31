@@ -370,7 +370,7 @@ namespace diff_planner
         {
           poly_traj::MinJerkOpt relaxed_mjo;
           relaxed_mjo.reset(headState, tailState, piece_nums);
-          auto relax_dur = init_piece_dur_buf_.head(piece_nums);
+          auto relax_dur = global_time_vec_buf_.head(piece_nums);
           relax_dur = piece_dur_vec * std::max(1.0, relaxed_init_time_scale_);
           relaxed_mjo.generate(innerPsView, relax_dur);
 
