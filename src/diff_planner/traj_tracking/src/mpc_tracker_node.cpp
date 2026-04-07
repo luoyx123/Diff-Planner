@@ -1,10 +1,8 @@
 #include "traj_tracking/mpc_tracker_node.h"
 
-#include <Eigen/Sparse>
+#include <ament_index_cpp/get_package_share_directory.hpp>
 
-#if HAS_OSQP_BACKEND
-#include <OsqpEigen/OsqpEigen.h>
-#endif
+#include <ocs2_core/reference/TargetTrajectories.h>
 
 #include <algorithm>
 #include <cmath>
@@ -57,7 +55,9 @@ MpcTrackerNode::MpcTrackerNode() : Node("mpc_tracker")
   projection_refine_iter_ = declare_parameter("mpc/projection_refine_iter", 8);
 
   replan_dist_threshold_ = declare_parameter("mpc/replan_dist_threshold", 1.0);
-  replan_cooldown_ = declare_parameter("mpc/replan_cooldown", 0.5);
+  replan_cooldown_ = declare_parameter("mpc/replan_cooldown", 0.2);
+  stop_on_large_tracking_error_ = declare_parameter("mpc/stop_on_large_tracking_error", false);
+  projection_lock_to_wall_time_ = declare_parameter("mpc/projection_lock_to_wall_time", false);
   const std::string replan_topic = declare_parameter("mpc/replan_topic", std::string("tracking/replan"));
 
   enable_callback_id_ = declare_parameter("mpc/enable_callback_id", true);
@@ -75,6 +75,9 @@ MpcTrackerNode::MpcTrackerNode() : Node("mpc_tracker")
   yaw_dot_max_ = declare_parameter("mpc/yaw_dot_max", 2.0 * M_PI);
   yaw_ddot_max_ = declare_parameter("mpc/yaw_ddot_max", 5.0 * M_PI);
   yaw_dir_min_norm_ = declare_parameter("mpc/yaw_dir_min_norm", 0.1);
+  const std::string yaw_strategy_str = declare_parameter("mpc/yaw_strategy", std::string("smooth_forward"));
+  fight_reverse_switch_angle_ = declare_parameter("mpc/fight_reverse_switch_angle", M_PI_2);
+  yaw_strategy_ = (yaw_strategy_str == "fight_reverse") ? YawStrategy::FIGHT_REVERSE : YawStrategy::SMOOTH_FORWARD;
 
   v_min_ = declare_parameter("mpc/v_min", -0.2);
   v_max_ = declare_parameter("mpc/v_max", 2.0);
@@ -95,6 +98,7 @@ MpcTrackerNode::MpcTrackerNode() : Node("mpc_tracker")
 
   r_a_ = declare_parameter("mpc/r_a", 0.2);
   r_w_ = declare_parameter("mpc/r_w", 0.2);
+  task_file_ = declare_parameter("mpc/task_file", std::string(""));
   debug_log_ = declare_parameter("mpc/debug_log", false);
 
   viz_frame_id_ = declare_parameter("mpc/viz_frame_id", std::string("world"));
@@ -137,7 +141,7 @@ MpcTrackerNode::MpcTrackerNode() : Node("mpc_tracker")
   sentry_optimal_pub_ = create_publisher<std_msgs::msg::Float64MultiArray>(sentry_optimal_topic, 10);
   ref_marker_pub_ = create_publisher<visualization_msgs::msg::Marker>("mpc/ref_marker", 10);
   opt_marker_pub_ = create_publisher<visualization_msgs::msg::Marker>("mpc/opt_marker", 10);
-  ref_state_pub_ = create_publisher<std_msgs::msg::Float64MultiArray>("mpc/ref_state", 20);
+  ref_state_pub_ = create_publisher<traj_tracking::msg::RefState>("mpc/ref_state", 20);
 
   if (platform_type_ == PlatformType::MBOT)
   {
@@ -145,12 +149,41 @@ MpcTrackerNode::MpcTrackerNode() : Node("mpc_tracker")
         std::chrono::duration<double>(control_dt_), std::bind(&MpcTrackerNode::controlCallback, this));
   }
 
-#if HAS_OSQP_BACKEND
-  RCLCPP_INFO(get_logger(), "MPC tracker ready, platform=%s, odom_sim=%s, odom_real=%s",
-              platform.c_str(), odom_topic_sim.c_str(), odom_topic_real.c_str());
-#else
-  RCLCPP_ERROR(get_logger(), "MPC backend disabled at build time: missing OsqpEigen/osqp");
-#endif
+  ocs2_ready_ = initOcs2Backend();
+  if (ocs2_ready_)
+  {
+    RCLCPP_INFO(get_logger(), "MPC tracker ready (OCS2), platform=%s, odom_sim=%s, odom_real=%s",
+                platform.c_str(), odom_topic_sim.c_str(), odom_topic_real.c_str());
+  }
+  else
+  {
+    RCLCPP_ERROR(get_logger(), "OCS2 backend init failed, tracker will publish zero command");
+  }
+}
+
+bool MpcTrackerNode::initOcs2Backend()
+{
+  try
+  {
+    if (task_file_.empty())
+    {
+      task_file_ = ament_index_cpp::get_package_share_directory("traj_tracking") + "/cfg/task.info";
+    }
+
+    ocs2_interface_.init(task_file_);
+    ocs2_solver_ = std::make_shared<ocs2::SqpMpc>(
+        ocs2_interface_.mpcSettings(),
+        ocs2_interface_.sqpSettings(),
+        ocs2_interface_.getOptimalControlProblem(),
+        ocs2_interface_.getInitializer());
+    ocs2_solution_ = std::make_unique<ocs2::PrimalSolution>();
+    return true;
+  }
+  catch (const std::exception &e)
+  {
+    RCLCPP_ERROR(get_logger(), "[mpc_tracker] OCS2 init error: %s", e.what());
+    return false;
+  }
 }
 
 void MpcTrackerNode::polyTrajCallback(const traj_utils::msg::PolyTraj::SharedPtr msg)
@@ -400,7 +433,10 @@ bool MpcTrackerNode::buildReferenceHorizon(const Eigen::Matrix<double, NX, 1> &x
   }
 
   const double t_now = std::clamp((now() - traj_start_time_).seconds(), 0.0, traj_total_duration_);
-  const double t_hint = std::clamp(std::max(last_proj_time_, t_now), 0.0, traj_total_duration_);
+  const double t_hint_raw = projection_lock_to_wall_time_
+                                ? std::max(last_proj_time_, t_now)
+                                : (last_proj_time_ > 0.0 ? last_proj_time_ : t_now);
+  const double t_hint = std::clamp(t_hint_raw, 0.0, traj_total_duration_);
 
   double min_dist = std::numeric_limits<double>::infinity();
   const double t_start = findClosestTimeOnTraj(x0.head<2>(), t_hint, min_dist);
@@ -419,30 +455,143 @@ bool MpcTrackerNode::buildReferenceHorizon(const Eigen::Matrix<double, NX, 1> &x
   }
 
   const double t_cap = std::min(traj_total_duration_, t_start + std::max(max_preview_time_, control_dt_));
+  std::vector<Eigen::Vector3d> pos_samples(horizon_ + 1);
+  std::vector<Eigen::Vector3d> vel_samples(horizon_ + 1);
+  std::vector<double> time_samples(horizon_ + 1);
   for (int k = 0; k <= horizon_; ++k)
   {
     const double tk = std::min(t_start + k * control_dt_, t_cap);
-    const Eigen::Vector3d p = traj_->getPos(tk);
-    const Eigen::Vector3d v = traj_->getVel(tk);
+    time_samples[k] = tk;
+    pos_samples[k] = traj_->getPos(tk);
+    vel_samples[k] = traj_->getVel(tk);
+  }
 
-    auto yaw_pair = calculateYaw(tk, p, control_dt_);
+  if (yaw_strategy_ == YawStrategy::FIGHT_REVERSE)
+  {
+    std::vector<double> yaw_refs;
+    std::vector<double> speed_refs;
+    buildFightReverseYawProfile(vel_samples, x0(2), yaw_refs, speed_refs);
+
+    for (int k = 0; k <= horizon_; ++k)
+    {
+      Eigen::Matrix<double, NX, 1> xr;
+      xr(0) = pos_samples[k].x();
+      xr(1) = pos_samples[k].y();
+      xr(2) = yaw_refs[k];
+      xr(3) = speed_refs[k];
+      ref.xrefs[k] = xr;
+
+      if (k < horizon_)
+      {
+        Eigen::Matrix<double, NU, 1> ur;
+        const double dv = speed_refs[k + 1] - speed_refs[k];
+        const double dyaw = normalizeAngle(yaw_refs[k + 1] - yaw_refs[k]);
+        ur(0) = std::clamp(dv / std::max(1e-3, control_dt_), a_min_, a_max_);
+        ur(1) = std::clamp(dyaw / std::max(1e-3, control_dt_), w_min_, w_max_);
+        ref.urefs[k] = ur;
+      }
+    }
+    return true;
+  }
+
+  for (int k = 0; k <= horizon_; ++k)
+  {
+    auto yaw_pair = calculateYaw(time_samples[k], pos_samples[k], control_dt_);
 
     Eigen::Matrix<double, NX, 1> xr;
-    xr(0) = p.x();
-    xr(1) = p.y();
+    xr(0) = pos_samples[k].x();
+    xr(1) = pos_samples[k].y();
     xr(2) = yaw_pair.first;
-    xr(3) = std::hypot(v.x(), v.y());
+    xr(3) = std::hypot(vel_samples[k].x(), vel_samples[k].y());
     ref.xrefs[k] = xr;
 
     if (k < horizon_)
     {
-      auto ur = sampleRefInput(tk);
+      auto ur = sampleRefInput(time_samples[k]);
       ur(1) = std::clamp(yaw_pair.second, w_min_, w_max_);
       ref.urefs[k] = ur;
     }
   }
 
   return true;
+}
+
+void MpcTrackerNode::buildFightReverseYawProfile(const std::vector<Eigen::Vector3d> &vel_samples,
+                                                 double robot_cur_yaw,
+                                                 std::vector<double> &yaw_refs,
+                                                 std::vector<double> &speed_refs) const
+{
+  const size_t n = vel_samples.size();
+  yaw_refs.resize(n, robot_cur_yaw);
+  speed_refs.resize(n, 0.0);
+  if (n == 0)
+  {
+    return;
+  }
+
+  double speed_direction = 1.0;
+  double last_phi = std::atan2(vel_samples[0].y(), vel_samples[0].x());
+
+  for (size_t i = 0; i < n; ++i)
+  {
+    double phi = std::atan2(vel_samples[i].y(), vel_samples[i].x());
+    if (i == 0)
+    {
+      phi = unwrapAngleNear(robot_cur_yaw, phi);
+      if (robot_cur_yaw - phi > fight_reverse_switch_angle_)
+      {
+        yaw_refs[i] = phi + M_PI;
+        speed_direction = -1.0;
+      }
+      else if (robot_cur_yaw - phi < -fight_reverse_switch_angle_)
+      {
+        yaw_refs[i] = phi - M_PI;
+        speed_direction = -1.0;
+      }
+      else
+      {
+        yaw_refs[i] = phi;
+        speed_direction = 1.0;
+      }
+    }
+    else
+    {
+      phi = unwrapAngleNear(last_phi, phi);
+      if (yaw_refs[i - 1] - phi > fight_reverse_switch_angle_)
+      {
+        yaw_refs[i] = phi + M_PI;
+      }
+      else if (yaw_refs[i - 1] - phi < -fight_reverse_switch_angle_)
+      {
+        yaw_refs[i] = phi - M_PI;
+      }
+      else
+      {
+        yaw_refs[i] = phi;
+      }
+    }
+
+    speed_refs[i] = speed_direction * std::hypot(vel_samples[i].x(), vel_samples[i].y());
+    last_phi = phi;
+  }
+}
+
+Eigen::Matrix<double, MpcTrackerNode::NX, 1> MpcTrackerNode::internalToOcs2State(
+    const Eigen::Matrix<double, NX, 1> &x_internal)
+{
+  Eigen::Matrix<double, NX, 1> x_ocs2;
+  // Internal: [x, y, yaw, v], OCS2: [x, y, v, yaw]
+  x_ocs2 << x_internal(0), x_internal(1), x_internal(3), x_internal(2);
+  return x_ocs2;
+}
+
+Eigen::Matrix<double, MpcTrackerNode::NX, 1> MpcTrackerNode::ocs2ToInternalState(
+  const ocs2::vector_t &x_ocs2)
+{
+  Eigen::Matrix<double, NX, 1> x_internal;
+  // OCS2: [x, y, v, yaw], Internal: [x, y, yaw, v]
+  x_internal << x_ocs2(0), x_ocs2(1), x_ocs2(3), x_ocs2(2);
+  return x_internal;
 }
 
 void MpcTrackerNode::maybeTriggerReplan(double tracking_error)
@@ -516,6 +665,8 @@ void MpcTrackerNode::publishCmdSentry(double linear,
 
 void MpcTrackerNode::publishZeroCmd()
 {
+  u_prev_.setZero();
+
   if (platform_type_ == PlatformType::SENTRY)
   {
     RefHorizon ref;
@@ -586,181 +737,103 @@ void MpcTrackerNode::publishDebugViz(const RefHorizon &ref,
   ref_marker_pub_->publish(ref_mk);
   opt_marker_pub_->publish(opt_mk);
 
-  std_msgs::msg::Float64MultiArray ref_msg;
-  ref_msg.data = {
-      ref.xrefs[0](0), ref.xrefs[0](1), ref.xrefs[0](2), ref.xrefs[0](3),
-      ref.urefs.empty() ? 0.0 : ref.urefs[0](0),
-      ref.urefs.empty() ? 0.0 : ref.urefs[0](1),
-      u0(0), u0(1),
-      ref.t_start, ref.tracking_error};
+  traj_tracking::msg::RefState ref_msg;
+  ref_msg.header.stamp = now();
+  ref_msg.header.frame_id = viz_frame_id_;
+  ref_msg.x = ref.xrefs[0](0);
+  ref_msg.y = ref.xrefs[0](1);
+  ref_msg.theta = ref.xrefs[0](2);
+  ref_msg.v = ref.xrefs[0](3);
+  ref_msg.a = ref.urefs.empty() ? 0.0 : ref.urefs[0](0);
+  ref_msg.w = ref.urefs.empty() ? 0.0 : ref.urefs[0](1);
+  ref_msg.mpc_a = u0(0);
+  ref_msg.mpc_w = u0(1);
+  ref_msg.t_start = ref.t_start;
+  ref_msg.tracking_error = ref.tracking_error;
   ref_state_pub_->publish(ref_msg);
 }
 
-#if HAS_OSQP_BACKEND
 bool MpcTrackerNode::solveMpc(const std::vector<Eigen::Matrix<double, NX, 1>> &xrefs,
                               const std::vector<Eigen::Matrix<double, NU, 1>> &urefs,
                               const Eigen::Matrix<double, NX, 1> &x0,
                               Eigen::Matrix<double, NU, 1> &u0,
                               std::vector<Eigen::Matrix<double, NX, 1>> &opt_states)
 {
-  const int N = horizon_;
-  const int nx_total = (N + 1) * NX;
-  const int nu_total = N * NU;
-  const int nvar = nx_total + nu_total;
+  if (!ocs2_ready_ || !ocs2_solver_ || !ocs2_solution_)
+  {
+    return false;
+  }
 
-  const int neq = (N + 1) * NX;
-  const int ncon = neq + nvar;
+  const int N = std::min<int>(horizon_, static_cast<int>(xrefs.size()) - 1);
+  if (N < 1 || static_cast<int>(urefs.size()) < N)
+  {
+    return false;
+  }
 
-  std::vector<Eigen::Triplet<double>> h_triplets;
-  std::vector<Eigen::Triplet<double>> a_triplets;
-  h_triplets.reserve(nx_total * NX + nu_total * NU);
-  a_triplets.reserve((N + 1) * NX + N * (NX * NX + NX + NX * NU) + nvar);
-
-  Eigen::VectorXd g = Eigen::VectorXd::Zero(nvar);
-
-  const Eigen::Matrix<double, NX, 1> q_vec(q_x_, q_y_, q_theta_, q_v_);
-  const Eigen::Matrix<double, NX, 1> qn_vec(qn_x_, qn_y_, qn_theta_, qn_v_);
-  const Eigen::Matrix<double, NU, 1> r_vec(r_a_, r_w_);
+  ocs2::scalar_array_t desired_time_trajectory;
+  ocs2::vector_array_t desired_state_trajectory;
+  ocs2::vector_array_t desired_input_trajectory;
+  desired_time_trajectory.reserve(N + 1);
+  desired_state_trajectory.reserve(N + 1);
+  desired_input_trajectory.reserve(N + 1);
 
   for (int k = 0; k <= N; ++k)
   {
-    const int ix = k * NX;
-    const auto &w = (k == N) ? qn_vec : q_vec;
-    for (int i = 0; i < NX; ++i)
+    desired_time_trajectory.push_back(k * control_dt_);
+    desired_state_trajectory.emplace_back(internalToOcs2State(xrefs[k]));
+    if (k < N)
     {
-      const double wi = std::max(1e-9, w(i));
-      h_triplets.emplace_back(ix + i, ix + i, 2.0 * wi);
-      g(ix + i) = -2.0 * wi * xrefs[k](i);
+      desired_input_trajectory.emplace_back(urefs[k]);
+    }
+    else
+    {
+      desired_input_trajectory.emplace_back(Eigen::Vector2d::Zero());
     }
   }
 
-  for (int k = 0; k < N; ++k)
-  {
-    const int iu = nx_total + k * NU;
-    for (int i = 0; i < NU; ++i)
-    {
-      const double ri = std::max(1e-9, r_vec(i));
-      h_triplets.emplace_back(iu + i, iu + i, 2.0 * ri);
-      g(iu + i) = -2.0 * ri * urefs[k](i);
-    }
-  }
+  ocs2::TargetTrajectories target(
+      desired_time_trajectory,
+      desired_state_trajectory,
+      desired_input_trajectory);
+  ocs2_interface_.getReferenceManagerPtr()->setTargetTrajectories(target);
+  ocs2_solver_->getSolverPtr()->setReferenceManager(ocs2_interface_.getReferenceManagerPtr());
 
-  Eigen::VectorXd lb = Eigen::VectorXd::Constant(ncon, -std::numeric_limits<double>::infinity());
-  Eigen::VectorXd ub = Eigen::VectorXd::Constant(ncon, std::numeric_limits<double>::infinity());
+  ocs2::SystemObservation observation;
+  observation.time = 0.0;
+  observation.state = internalToOcs2State(x0);
 
-  for (int i = 0; i < NX; ++i)
-  {
-    a_triplets.emplace_back(i, i, 1.0);
-    lb(i) = x0(i);
-    ub(i) = x0(i);
-  }
-
-  for (int k = 0; k < N; ++k)
-  {
-    const LinModel lm = linearizeModel(xrefs[k], urefs[k]);
-    const int row0 = (k + 1) * NX;
-    const int ixk = k * NX;
-    const int ixkp1 = (k + 1) * NX;
-    const int iuk = nx_total + k * NU;
-
-    for (int r = 0; r < NX; ++r)
-    {
-      a_triplets.emplace_back(row0 + r, ixkp1 + r, 1.0);
-      for (int c = 0; c < NX; ++c)
-      {
-        const double val = -lm.A(r, c);
-        if (std::fabs(val) > 1e-12)
-        {
-          a_triplets.emplace_back(row0 + r, ixk + c, val);
-        }
-      }
-      for (int c = 0; c < NU; ++c)
-      {
-        const double val = -lm.B(r, c);
-        if (std::fabs(val) > 1e-12)
-        {
-          a_triplets.emplace_back(row0 + r, iuk + c, val);
-        }
-      }
-      lb(row0 + r) = lm.c(r);
-      ub(row0 + r) = lm.c(r);
-    }
-  }
-
-  const int ineq_start = neq;
-  for (int i = 0; i < nvar; ++i)
-  {
-    a_triplets.emplace_back(ineq_start + i, i, 1.0);
-  }
-
-  for (int k = 0; k <= N; ++k)
-  {
-    const int ix = k * NX;
-    lb(ineq_start + ix + 3) = v_min_;
-    ub(ineq_start + ix + 3) = v_max_;
-  }
-  for (int k = 0; k < N; ++k)
-  {
-    const int iu = nx_total + k * NU;
-    lb(ineq_start + iu + 0) = a_min_;
-    ub(ineq_start + iu + 0) = a_max_;
-    lb(ineq_start + iu + 1) = w_min_;
-    ub(ineq_start + iu + 1) = w_max_;
-  }
-
-  Eigen::SparseMatrix<double> H(nvar, nvar);
-  Eigen::SparseMatrix<double> A(ncon, nvar);
-  H.setFromTriplets(h_triplets.begin(), h_triplets.end());
-  A.setFromTriplets(a_triplets.begin(), a_triplets.end());
-
-  OsqpEigen::Solver solver;
-  solver.settings()->setVerbosity(false);
-  solver.settings()->setWarmStart(true);
-
-  solver.data()->setNumberOfVariables(nvar);
-  solver.data()->setNumberOfConstraints(ncon);
-  if (!solver.data()->setHessianMatrix(H) || !solver.data()->setGradient(g) ||
-      !solver.data()->setLinearConstraintsMatrix(A) || !solver.data()->setLowerBound(lb) ||
-      !solver.data()->setUpperBound(ub))
-  {
-    return false;
-  }
-  if (!solver.initSolver())
-  {
-    return false;
-  }
-  if (solver.solveProblem() != OsqpEigen::ErrorExitFlag::NoError)
+  if (!ocs2_solver_->run(observation.time, observation.state))
   {
     return false;
   }
 
-  const Eigen::VectorXd sol = solver.getSolution();
-  if (sol.size() != nvar)
+  const ocs2::scalar_t final_time = observation.time + ocs2_solver_->settings().solutionTimeWindow_;
+  ocs2_solver_->getSolverPtr()->getPrimalSolution(final_time, ocs2_solution_.get());
+
+  if (ocs2_solution_->inputTrajectory_.empty())
   {
     return false;
   }
 
-  u0(0) = std::clamp(sol(nx_total + 0), a_min_, a_max_);
-  u0(1) = std::clamp(sol(nx_total + 1), w_min_, w_max_);
+  u0(0) = std::clamp(ocs2_solution_->inputTrajectory_.front()(0), a_min_, a_max_);
+  u0(1) = std::clamp(ocs2_solution_->inputTrajectory_.front()(1), w_min_, w_max_);
 
-  opt_states.resize(N + 1);
-  for (int k = 0; k <= N; ++k)
+  opt_states.clear();
+  opt_states.reserve(ocs2_solution_->stateTrajectory_.size());
+  for (const auto &state : ocs2_solution_->stateTrajectory_)
   {
-    for (int i = 0; i < NX; ++i)
-    {
-      opt_states[k](i) = sol(k * NX + i);
-    }
+    opt_states.push_back(ocs2ToInternalState(state));
   }
   return true;
 }
-#endif
 
 void MpcTrackerNode::runControlOnce()
 {
-#if !HAS_OSQP_BACKEND
-  publishZeroCmd();
-  return;
-#endif
+  if (!ocs2_ready_)
+  {
+    publishZeroCmd();
+    return;
+  }
 
   if (!has_odom_ || !has_traj_)
   {
@@ -790,7 +863,7 @@ void MpcTrackerNode::runControlOnce()
   }
 
   maybeTriggerReplan(ref.tracking_error);
-  if (ref.tracking_error > replan_dist_threshold_)
+  if (stop_on_large_tracking_error_ && ref.tracking_error > replan_dist_threshold_)
   {
     publishZeroCmd();
     return;
@@ -806,7 +879,7 @@ void MpcTrackerNode::runControlOnce()
   {
     if (debug_log_)
     {
-      RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 1000, "[mpc_tracker] OSQP solve failed");
+      RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 1000, "[mpc_tracker] OCS2 solve failed");
     }
     publishZeroCmd();
     return;
@@ -814,6 +887,7 @@ void MpcTrackerNode::runControlOnce()
 
   const double v_cmd = std::clamp(x0(3) + control_dt_ * u0(0), v_min_, v_max_);
   const double w_cmd = std::clamp(u0(1), w_min_, w_max_);
+  u_prev_ = u0;
 
   if (debug_log_)
   {

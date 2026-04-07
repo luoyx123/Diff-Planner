@@ -1,8 +1,11 @@
 from launch import LaunchDescription
 from launch_ros.actions import Node
+from ament_index_python.packages import get_package_share_directory
+import os
 
 
 def generate_launch_description():
+    task_file = os.path.join(get_package_share_directory("traj_tracking"), "cfg", "task.info")
     return LaunchDescription([
         Node(
             package="traj_tracking",
@@ -14,21 +17,24 @@ def generate_launch_description():
                 "mpc/odom_topic_sim": "/mbot/ground_truth/odom",
                 "mpc/odom_topic_real": "/odom",
 
-                "mpc/control_dt": 0.1,
-                "mpc/horizon": 15,
-                "mpc/time_forward": 0.1,
-                "mpc/max_preview_time": 2.0,
+                "mpc/control_dt": 0.05,
+                "mpc/horizon": 20,
+                "mpc/time_forward": 0.12,
+                "mpc/max_preview_time": 3.0,
+                "mpc/ref_speed_scale": 1.0,
                 "mpc/odom_timeout": 0.5,
-                "mpc/traj_timeout": 0.5,
-                "mpc/min_ref_speed_for_heading": 0.15,
+                "mpc/traj_timeout": 1.0,
+                "mpc/min_ref_speed_for_heading": 0.1,
 
                 "mpc/projection_search_dt": 0.05,
                 "mpc/projection_window_back": 0.5,
                 "mpc/projection_window_forward": 3.0,
                 "mpc/projection_refine_iter": 8,
 
-                "mpc/replan_dist_threshold": 1.0,
-                "mpc/replan_cooldown": 0.5,
+                "mpc/replan_dist_threshold": 1.5,
+                "mpc/replan_cooldown": 0.02,
+                "mpc/stop_on_large_tracking_error": False,
+                "mpc/projection_lock_to_wall_time": False,
                 "mpc/replan_topic": "tracking/replan",
 
                 "mpc/enable_callback_id": True,
@@ -39,30 +45,33 @@ def generate_launch_description():
 
                 "mpc/sentry_optimal_topic": "/sentry_optimal_speed",
                 "mpc/sentry_publish_cmd_vel": False,
-                "mpc/sentry_use_abs_linear_speed": True,
+                "mpc/sentry_use_abs_linear_speed": False,
                 "mpc/sentry_yaw_bias": 3.1415926,
 
-                "mpc/yaw_dot_max": 6.28318,
-                "mpc/yaw_ddot_max": 15.70796,
+                "mpc/yaw_dot_max": 5.0,
+                "mpc/yaw_ddot_max": 14.0,
                 "mpc/yaw_dir_min_norm": 0.1,
+                "mpc/yaw_strategy": "smooth_forward", # fight_reverse  smooth_forward
+                "mpc/fight_reverse_switch_angle": 1.57079632679,
 
-                "mpc/v_min": -3.0,
-                "mpc/v_max": 3.0,
-                "mpc/a_min": -3.0,
-                "mpc/a_max": 3.0,
-                "mpc/w_min": -2.5,
-                "mpc/w_max": 2.5,
+                "mpc/v_min": -5.0,
+                "mpc/v_max": 5.0,
+                "mpc/a_min": -6.0,
+                "mpc/a_max": 6.0,
+                "mpc/w_min": -5.0,
+                "mpc/w_max": 5.0,
 
                 "mpc/q_x": 80.0,
                 "mpc/q_y": 80.0,
                 "mpc/q_theta": 60.0,
-                "mpc/q_v": 5.0,
+                "mpc/q_v": 60.0,
                 "mpc/qn_x": 80.0,
                 "mpc/qn_y": 80.0,
-                "mpc/qn_theta": 70.0,
-                "mpc/qn_v": 5.0,
-                "mpc/r_a": 0.1,
+                "mpc/qn_theta": 50.0,
+                "mpc/qn_v": 60.0,
+                "mpc/r_a": 0.01,
                 "mpc/r_w": 0.2,
+                "mpc/task_file": task_file,
 
                 "mpc/debug_log": False,
 

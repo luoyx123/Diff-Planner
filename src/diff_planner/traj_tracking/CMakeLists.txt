@@ -6,60 +6,56 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 add_compile_options(-Wall -Wextra -Wpedantic)
 
 find_package(ament_cmake REQUIRED)
+find_package(rosidl_default_generators REQUIRED)
 find_package(rclcpp REQUIRED)
+find_package(ament_index_cpp REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(visualization_msgs REQUIRED)
 find_package(traj_utils REQUIRED)
 find_package(traj_opt REQUIRED)
+find_package(ocs2_core REQUIRED)
+find_package(ocs2_mpc REQUIRED)
+find_package(ocs2_oc REQUIRED)
+find_package(ocs2_sqp REQUIRED)
+find_package(Boost REQUIRED COMPONENTS log log_setup)
 find_package(Eigen3 REQUIRED)
 
-find_package(OsqpEigen QUIET)
-find_package(osqp QUIET)
+rosidl_generate_interfaces(${PROJECT_NAME}
+  "msg/RefState.msg"
+  DEPENDENCIES std_msgs
+)
 
-if(OsqpEigen_FOUND AND osqp_FOUND)
-  set(HAS_OSQP_BACKEND 1)
-  message(STATUS "traj_tracking: OsqpEigen + osqp found, building full MPC backend")
-else()
-  set(HAS_OSQP_BACKEND 0)
-  message(WARNING "traj_tracking: OsqpEigen/osqp not found, building node without MPC backend")
-endif()
-
-add_executable(mpc_tracker_node src/mpc_tracker_node.cpp)
+add_executable(mpc_tracker_node
+  src/mpc_tracker_node.cpp
+  src/ocs2_sentry/SentryRobotInterface.cpp
+  src/ocs2_sentry/cost/SentryRobotQuadraticTrackingCost.cpp
+  src/ocs2_sentry/dynamics/SentryRobotDynamtics.cpp
+  src/ocs2_sentry/constraint/SentryRobotStateInputConstraint.cpp
+)
 ament_target_dependencies(mpc_tracker_node
   rclcpp
+  ament_index_cpp
   std_msgs
   geometry_msgs
   nav_msgs
   visualization_msgs
   traj_utils
   traj_opt
+  ocs2_core
+  ocs2_mpc
+  ocs2_oc
+  ocs2_sqp
 )
 
 target_include_directories(mpc_tracker_node PRIVATE
   include
-  ${EIGEN3_INCLUDE_DIR}
+  ${EIGEN3_INCLUDE_DIRS}
 )
 
-target_compile_definitions(mpc_tracker_node PRIVATE HAS_OSQP_BACKEND=${HAS_OSQP_BACKEND})
-
-if(HAS_OSQP_BACKEND)
-  target_link_libraries(mpc_tracker_node OsqpEigen::OsqpEigen)
-
-  # Ensure runtime can locate OsqpEigen shared library (commonly in /usr/local/lib).
-  get_target_property(OSQPEIGEN_IMPORTED_LOCATION OsqpEigen::OsqpEigen IMPORTED_LOCATION)
-  if(NOT OSQPEIGEN_IMPORTED_LOCATION)
-    get_target_property(OSQPEIGEN_IMPORTED_LOCATION OsqpEigen::OsqpEigen IMPORTED_LOCATION_RELEASE)
-  endif()
-  if(OSQPEIGEN_IMPORTED_LOCATION)
-    get_filename_component(OSQPEIGEN_LIB_DIR "${OSQPEIGEN_IMPORTED_LOCATION}" DIRECTORY)
-    set_target_properties(mpc_tracker_node PROPERTIES
-      BUILD_RPATH "${OSQPEIGEN_LIB_DIR}"
-      INSTALL_RPATH "${OSQPEIGEN_LIB_DIR}"
-    )
-  endif()
-endif()
+rosidl_get_typesupport_target(cpp_typesupport_target ${PROJECT_NAME} "rosidl_typesupport_cpp")
+target_link_libraries(mpc_tracker_node "${cpp_typesupport_target}")
 
 target_link_libraries(mpc_tracker_node ${traj_utils_LIBRARIES})
 
@@ -77,5 +73,12 @@ install(DIRECTORY
   launch
   DESTINATION share/${PROJECT_NAME}
 )
+
+install(DIRECTORY
+  cfg
+  DESTINATION share/${PROJECT_NAME}
+)
+
+ament_export_dependencies(rosidl_default_runtime)
 
 ament_package()

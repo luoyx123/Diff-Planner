@@ -80,6 +80,12 @@ struct MappingParameters
 
   /* visualization and computation time display */
   bool show_occ_time_;
+  bool enable_cv_windows_;
+
+  /* global elevation from full cloud */
+  bool global_height_use_percentile_;
+  double global_height_percentile_;
+  bool use_global_elevation_for_query_;
 };
 
 // intermediate mapping data for fusion
@@ -110,6 +116,8 @@ struct MappingData
   std::vector<uint16_t> occupancy_buffer_inflate_;
   // 2D 高程环形缓冲区
   std::vector<double> elevation_buffer_;
+  // 全局高程图（由完整点云聚合）
+  std::vector<double> global_elevation_buffer_;
   // camera position and pose data
 
   Eigen::Vector3d camera_pos_, last_camera_pos_;
@@ -161,6 +169,7 @@ public:
   bool getOdomDepthTimeout() { return md_.flag_depth_odom_timeout_; }
   // 查询高度
   double getElevation(double x, double y);
+  double getGlobalElevation(double x, double y);
   double getNearestKnownElevation(double x, double y, double search_radius);
 
   typedef std::shared_ptr<GridMap> Ptr;
@@ -193,6 +202,7 @@ private:
   void publishMap();
   void publishMapInflate();
   void showElevationMap();
+  void showGlobalElevationMap();
   void showOccupancyMap();
 
   // get depth image and camera pose

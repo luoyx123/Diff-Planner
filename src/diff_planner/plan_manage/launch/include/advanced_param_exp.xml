@@ -116,6 +116,7 @@
         <param name="grid_map/max_ray_length" value="4.5"/>
         <param name="grid_map/visualization_truncate_height" value="1.9"/>
         <param name="grid_map/show_occ_time" value="false"/>
+        <param name="grid_map/use_global_elevation_for_query" value="true"/>
         <param name="grid_map/pose_type" value="2"/>
         <param name="grid_map/frame_id" value="world"/>
         <!-- planner manager -->
@@ -135,6 +136,7 @@
         <param name="manager/turn_time_vmax" value="$(arg max_vel)" type="double"/>
         <param name="manager/turn_time_amax" value="$(arg max_acc)" type="double"/>
         <param name="manager/turn_time_min_piece_dt" value="0.08" type="double"/>
+        <param name="manager/use_real_start_state_for_global" value="true" type="bool"/>
         <param name="manager/enable_relaxed_init_minco" value="true" type="bool"/>
         <param name="manager/relaxed_init_time_scale" value="1.15" type="double"/>
         <param name="manager/enable_frontend_time_debug" value="false" type="bool"/>

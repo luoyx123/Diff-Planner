@@ -76,6 +76,7 @@ namespace diff_planner
     double turn_time_vmax_{1.0};
     double turn_time_amax_{1.0};
     double turn_time_min_piece_dt_{0.08};
+    bool use_real_start_state_for_global_{true};
     bool enable_relaxed_init_minco_{true};
     double relaxed_init_time_scale_{1.15};
     bool enable_frontend_time_debug_{false};

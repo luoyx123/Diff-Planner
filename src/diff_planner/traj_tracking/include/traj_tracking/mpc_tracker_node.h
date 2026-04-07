@@ -5,10 +5,17 @@
 #include <optimizer/poly_traj_utils.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <std_msgs/msg/empty.hpp>
-#include <std_msgs/msg/float64_multi_array.hpp>
 #include <std_msgs/msg/int64.hpp>
 #include <traj_utils/msg/poly_traj.hpp>
+#include <traj_tracking/msg/ref_state.hpp>
+#include <traj_tracking/ocs2_sentry/SentryRobotInterface.h>
 #include <visualization_msgs/msg/marker.hpp>
+
+#include <ocs2_mpc/SystemObservation.h>
+#include <ocs2_oc/oc_data/PrimalSolution.h>
+#include <ocs2_sqp/SqpMpc.h>
+
+#include <std_msgs/msg/float64_multi_array.hpp>
 
 #include <Eigen/Dense>
 
@@ -46,6 +53,12 @@ private:
     SENTRY = 1,
   };
 
+  enum class YawStrategy
+  {
+    SMOOTH_FORWARD = 0,
+    FIGHT_REVERSE = 1,
+  };
+
   void polyTrajCallback(const traj_utils::msg::PolyTraj::SharedPtr msg);
   void odomCallbackMbot(const nav_msgs::msg::Odometry::SharedPtr msg);
   void odomCallbackSentry(const nav_msgs::msg::Odometry::SharedPtr msg);
@@ -60,6 +73,12 @@ private:
                           const Eigen::Matrix<double, NU, 1> &ur) const;
 
   std::pair<double, double> calculateYaw(double t_cur, const Eigen::Vector3d &pos, double dt);
+  void buildFightReverseYawProfile(const std::vector<Eigen::Vector3d> &vel_samples,
+                                   double robot_cur_yaw,
+                                   std::vector<double> &yaw_refs,
+                                   std::vector<double> &speed_refs) const;
+  static Eigen::Matrix<double, NX, 1> internalToOcs2State(const Eigen::Matrix<double, NX, 1> &x_internal);
+  static Eigen::Matrix<double, NX, 1> ocs2ToInternalState(const ocs2::vector_t &x_ocs2);
   void maybeTriggerReplan(double tracking_error);
   void publishZeroCmd();
   void publishCmdMbot(double linear, double angular);
@@ -80,13 +99,12 @@ private:
       double b,
       double a) const;
 
-#if HAS_OSQP_BACKEND
   bool solveMpc(const std::vector<Eigen::Matrix<double, NX, 1>> &xrefs,
                 const std::vector<Eigen::Matrix<double, NU, 1>> &urefs,
                 const Eigen::Matrix<double, NX, 1> &x0,
                 Eigen::Matrix<double, NU, 1> &u0,
                 std::vector<Eigen::Matrix<double, NX, 1>> &opt_states);
-#endif
+  bool initOcs2Backend();
 
 private:
   rclcpp::Subscription<traj_utils::msg::PolyTraj>::SharedPtr traj_sub_;
@@ -98,7 +116,7 @@ private:
   rclcpp::Publisher<std_msgs::msg::Float64MultiArray>::SharedPtr sentry_optimal_pub_;
   rclcpp::Publisher<visualization_msgs::msg::Marker>::SharedPtr ref_marker_pub_;
   rclcpp::Publisher<visualization_msgs::msg::Marker>::SharedPtr opt_marker_pub_;
-  rclcpp::Publisher<std_msgs::msg::Float64MultiArray>::SharedPtr ref_state_pub_;
+  rclcpp::Publisher<traj_tracking::msg::RefState>::SharedPtr ref_state_pub_;
   rclcpp::TimerBase::SharedPtr timer_;
 
   std::shared_ptr<poly_traj::Trajectory> traj_;
@@ -134,6 +152,8 @@ private:
 
   double replan_dist_threshold_{1.0};
   double replan_cooldown_{0.5};
+  bool stop_on_large_tracking_error_{true};
+  bool projection_lock_to_wall_time_{false};
 
   PlatformType platform_type_{PlatformType::MBOT};
   bool enable_callback_id_{true};
@@ -154,6 +174,8 @@ private:
   double yaw_dot_max_{2.0 * M_PI};
   double yaw_ddot_max_{5.0 * M_PI};
   double yaw_dir_min_norm_{0.1};
+  YawStrategy yaw_strategy_{YawStrategy::SMOOTH_FORWARD};
+  double fight_reverse_switch_angle_{M_PI_2};
 
   double v_min_{-0.2};
   double v_max_{2.0};
@@ -175,6 +197,13 @@ private:
   double r_a_{0.2};
   double r_w_{0.2};
   bool debug_log_{false};
+
+  Eigen::Matrix<double, NU, 1> u_prev_{Eigen::Matrix<double, NU, 1>::Zero()};
+  std::string task_file_;
+  SentryRobotInterface ocs2_interface_;
+  std::shared_ptr<ocs2::SqpMpc> ocs2_solver_;
+  std::unique_ptr<ocs2::PrimalSolution> ocs2_solution_;
+  bool ocs2_ready_{false};
 
   std::string viz_frame_id_{"world"};
   double marker_scale_{0.06};

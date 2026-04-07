@@ -2,8 +2,11 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <functional>
 #include <limits>
+#include <unordered_map>
+#include <unordered_set>
 
 #include <opencv2/highgui/highgui.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
@@ -56,6 +59,11 @@ void GridMap::initMap(const rclcpp::Node::SharedPtr &nh)
   mp_.min_ray_length_ = node_->declare_parameter("grid_map/min_ray_length", 0.1);
 
   mp_.show_occ_time_ = node_->declare_parameter("grid_map/show_occ_time", false);
+  mp_.enable_cv_windows_ = node_->declare_parameter("grid_map/enable_cv_windows", false);
+  mp_.global_height_use_percentile_ = node_->declare_parameter("grid_map/global_height_use_percentile", true);
+  mp_.global_height_percentile_ = node_->declare_parameter("grid_map/global_height_percentile", 0.8);
+  mp_.global_height_percentile_ = std::clamp(mp_.global_height_percentile_, 0.0, 1.0);
+  mp_.use_global_elevation_for_query_ = node_->declare_parameter("grid_map/use_global_elevation_for_query", true);
 
   mp_.inf_grid_ = ceil((mp_.obstacles_inflation_ - 1e-5) / mp_.resolution_);
   if (mp_.inf_grid_ > 4)
@@ -93,6 +101,7 @@ void GridMap::initMap(const rclcpp::Node::SharedPtr &nh)
   // 初始化高程缓冲区
   int buffer_size_2d = map_voxel_num3i(0) * map_voxel_num3i(1);
   md_.elevation_buffer_ = vector<double>(buffer_size_2d, UNKNOWN_HEIGHT);
+  md_.global_elevation_buffer_ = vector<double>(buffer_size_2d, UNKNOWN_HEIGHT);
 
   md_.occupancy_buffer_ = vector<double>(buffer_size, mp_.clamp_min_log_);
   md_.occupancy_buffer_inflate_ = vector<uint16_t>(buffer_inf_size, 0);
@@ -226,8 +235,12 @@ void GridMap::visCallback()
   rclcpp::Time t0 = node_->now();
   publishMapInflate();
   publishMap();
-  showElevationMap();
-  showOccupancyMap();
+  if (mp_.enable_cv_windows_)
+  {
+    showElevationMap();
+    showGlobalElevationMap();
+    showOccupancyMap();
+  }
   rclcpp::Time t1 = node_->now();
 
   if (mp_.show_occ_time_)
@@ -424,6 +437,9 @@ inline int GridMap::globalIdx2BufIdx2D(const Eigen::Vector2i &id)
 
 double GridMap::getElevation(double x, double y)
 {
+  if (mp_.use_global_elevation_for_query_)
+    return getGlobalElevation(x, y);
+
   Eigen::Vector3i id3d = pos2GlobalIdx(Eigen::Vector3d(x, y, 0.0));
   Eigen::Vector2i id2d(id3d(0), id3d(1));
 
@@ -433,6 +449,18 @@ double GridMap::getElevation(double x, double y)
       return UNKNOWN_HEIGHT;
 
   return md_.elevation_buffer_[globalIdx2BufIdx2D(id2d)];
+}
+
+double GridMap::getGlobalElevation(double x, double y)
+{
+  Eigen::Vector3i id3d = pos2GlobalIdx(Eigen::Vector3d(x, y, 0.0));
+  Eigen::Vector2i id2d(id3d(0), id3d(1));
+
+  if (id2d(0) < md_.ringbuffer_lowbound3i_(0) || id2d(0) > md_.ringbuffer_upbound3i_(0) ||
+      id2d(1) < md_.ringbuffer_lowbound3i_(1) || id2d(1) > md_.ringbuffer_upbound3i_(1))
+    return UNKNOWN_HEIGHT;
+
+  return md_.global_elevation_buffer_[globalIdx2BufIdx2D(id2d)];
 }
 
 double GridMap::getNearestKnownElevation(double x, double y, double search_radius)
@@ -455,7 +483,9 @@ double GridMap::getNearestKnownElevation(double x, double y, double search_radiu
               n_id(1) < md_.ringbuffer_lowbound3i_(1) || n_id(1) > md_.ringbuffer_upbound3i_(1))
               continue;
 
-          double z = md_.elevation_buffer_[globalIdx2BufIdx2D(n_id)];
+            double z = mp_.use_global_elevation_for_query_
+                   ? md_.global_elevation_buffer_[globalIdx2BufIdx2D(n_id)]
+                   : md_.elevation_buffer_[globalIdx2BufIdx2D(n_id)];
           if (z != UNKNOWN_HEIGHT) {
               double dist2 = dx*dx + dy*dy;
               if (dist2 < min_dist2) {
@@ -472,6 +502,10 @@ void GridMap::showElevationMap()
 {
   static const std::string window_name = "grid_map_elevation";
   static bool window_initialized = false;
+  static bool highgui_available = true;
+
+  if (!highgui_available)
+    return;
 
   const int width = md_.ringbuffer_upbound3i_(0) - md_.ringbuffer_lowbound3i_(0) + 1;
   const int height = md_.ringbuffer_upbound3i_(1) - md_.ringbuffer_lowbound3i_(1) + 1;
@@ -522,8 +556,17 @@ void GridMap::showElevationMap()
 
   if (!window_initialized)
   {
-    cv::namedWindow(window_name, cv::WINDOW_NORMAL);
-    window_initialized = true;
+    try
+    {
+      cv::namedWindow(window_name, cv::WINDOW_NORMAL);
+      window_initialized = true;
+    }
+    catch (const cv::Exception &e)
+    {
+      highgui_available = false;
+      RCLCPP_WARN(node_->get_logger(), "Disable elevation OpenCV window: %s", e.what());
+      return;
+    }
   }
 
   cv::Mat elevation_u8;
@@ -535,14 +578,118 @@ void GridMap::showElevationMap()
 
   cv::Mat display_image;
   cv::resize(color_image, display_image, cv::Size(), 4.0, 4.0, cv::INTER_NEAREST);
-  cv::imshow(window_name, display_image);
-  cv::waitKey(1);
+  try
+  {
+    cv::imshow(window_name, display_image);
+    cv::waitKey(1);
+  }
+  catch (const cv::Exception &e)
+  {
+    highgui_available = false;
+    RCLCPP_WARN(node_->get_logger(), "Disable elevation OpenCV window: %s", e.what());
+  }
+}
+
+void GridMap::showGlobalElevationMap()
+{
+  static const std::string window_name = "grid_map_global_elevation";
+  static bool window_initialized = false;
+  static bool highgui_available = true;
+
+  if (!highgui_available)
+    return;
+
+  const int width = md_.ringbuffer_upbound3i_(0) - md_.ringbuffer_lowbound3i_(0) + 1;
+  const int height = md_.ringbuffer_upbound3i_(1) - md_.ringbuffer_lowbound3i_(1) + 1;
+  if (width <= 0 || height <= 0)
+    return;
+
+  double min_elevation = std::numeric_limits<double>::max();
+  double max_elevation = std::numeric_limits<double>::lowest();
+
+  for (int y = md_.ringbuffer_lowbound3i_(1); y <= md_.ringbuffer_upbound3i_(1); ++y)
+  {
+    for (int x = md_.ringbuffer_lowbound3i_(0); x <= md_.ringbuffer_upbound3i_(0); ++x)
+    {
+      const double elevation = md_.global_elevation_buffer_[globalIdx2BufIdx2D(Eigen::Vector2i(x, y))];
+      if (elevation == UNKNOWN_HEIGHT)
+        continue;
+
+      min_elevation = std::min(min_elevation, elevation);
+      max_elevation = std::max(max_elevation, elevation);
+    }
+  }
+
+  cv::Mat elevation_image(height, width, CV_32FC1, cv::Scalar(0.0f));
+  cv::Mat unknown_mask(height, width, CV_8UC1, cv::Scalar(255));
+  const bool has_known_elevation = min_elevation <= max_elevation;
+  const double elevation_span = max_elevation - min_elevation;
+
+  for (int y = md_.ringbuffer_lowbound3i_(1); y <= md_.ringbuffer_upbound3i_(1); ++y)
+  {
+    const int row = md_.ringbuffer_upbound3i_(1) - y;
+    for (int x = md_.ringbuffer_lowbound3i_(0); x <= md_.ringbuffer_upbound3i_(0); ++x)
+    {
+      const double elevation = md_.global_elevation_buffer_[globalIdx2BufIdx2D(Eigen::Vector2i(x, y))];
+      if (elevation == UNKNOWN_HEIGHT)
+        continue;
+
+      float gray = 0.5f;
+      if (has_known_elevation && elevation_span > 1e-6)
+      {
+        const double normalized = (elevation - min_elevation) / elevation_span;
+        gray = static_cast<float>(std::clamp(normalized, 0.0, 1.0));
+      }
+      const int col = x - md_.ringbuffer_lowbound3i_(0);
+      elevation_image.at<float>(row, col) = gray;
+      unknown_mask.at<uint8_t>(row, col) = 0;
+    }
+  }
+
+  if (!window_initialized)
+  {
+    try
+    {
+      cv::namedWindow(window_name, cv::WINDOW_NORMAL);
+      window_initialized = true;
+    }
+    catch (const cv::Exception &e)
+    {
+      highgui_available = false;
+      RCLCPP_WARN(node_->get_logger(), "Disable global elevation OpenCV window: %s", e.what());
+      return;
+    }
+  }
+
+  cv::Mat elevation_u8;
+  elevation_image.convertTo(elevation_u8, CV_8UC1, 255.0);
+
+  cv::Mat color_image;
+  cv::applyColorMap(elevation_u8, color_image, cv::COLORMAP_TURBO);
+  color_image.setTo(cv::Scalar(0, 0, 0), unknown_mask);
+
+  cv::Mat display_image;
+  cv::resize(color_image, display_image, cv::Size(), 4.0, 4.0, cv::INTER_NEAREST);
+  try
+  {
+    cv::imshow(window_name, display_image);
+    cv::waitKey(1);
+  }
+  catch (const cv::Exception &e)
+  {
+    highgui_available = false;
+    RCLCPP_WARN(node_->get_logger(), "Disable global elevation OpenCV window: %s", e.what());
+  }
 }
 
 void GridMap::showOccupancyMap()
 {
   static const std::string window_name = "grid_map_occupancy";
   static bool window_initialized = false;
+  static bool highgui_available = true;
+
+  if (!highgui_available)
+    return;
 
   const int width = md_.ringbuffer_upbound3i_(0) - md_.ringbuffer_lowbound3i_(0) + 1;
   const int height = md_.ringbuffer_upbound3i_(1) - md_.ringbuffer_lowbound3i_(1) + 1;
@@ -594,14 +741,31 @@ void GridMap::showOccupancyMap()
 
   if (!window_initialized)
   {
-    cv::namedWindow(window_name, cv::WINDOW_NORMAL);
-    window_initialized = true;
+    try
+    {
+      cv::namedWindow(window_name, cv::WINDOW_NORMAL);
+      window_initialized = true;
+    }
+    catch (const cv::Exception &e)
+    {
+      highgui_available = false;
+      RCLCPP_WARN(node_->get_logger(), "Disable occupancy OpenCV window: %s", e.what());
+      return;
+    }
   }
 
   cv::Mat display_image;
   cv::resize(occ_image, display_image, cv::Size(), 4.0, 4.0, cv::INTER_NEAREST);
-  cv::imshow(window_name, display_image);
-  cv::waitKey(1);
+  try
+  {
+    cv::imshow(window_name, display_image);
+    cv::waitKey(1);
+  }
+  catch (const cv::Exception &e)
+  {
+    highgui_available = false;
+    RCLCPP_WARN(node_->get_logger(), "Disable occupancy OpenCV window: %s", e.what());
+  }
 }
 
 // ======================= 地面点回调：构建高程 =======================
@@ -813,10 +977,12 @@ void GridMap::rawCloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedP
       double max_z = -9999.0;
       double min_z = 9999.0;
       std::unordered_set<int> z_voxels; // 用于统计占据的体素数量 n
+      std::vector<double> z_values;      // 用于全局高程图（最大值/分位数）
       Eigen::Vector3d rep_point;        // 能够代表这根柱子的任意一个有效物理点
   };
 
   std::unordered_map<int, PillarStat> pillars;
+  const double alpha = 0.18; // 与 ground 高程图一致的 EMA 更新权重
 
   // 1. 第一遍遍历：收集全局点云的物理结构信息
   for (const auto &pt : raw_cloud.points)
@@ -838,7 +1004,38 @@ void GridMap::rawCloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedP
       pillars[buf_id2d].max_z = std::max(pillars[buf_id2d].max_z, pt_w(2));
       pillars[buf_id2d].min_z = std::min(pillars[buf_id2d].min_z, pt_w(2));
       pillars[buf_id2d].z_voxels.insert(id3d(2));
+      pillars[buf_id2d].z_values.push_back(pt_w(2));
       pillars[buf_id2d].rep_point = pt_w; // 记录一个代表点用于发射射线
+  }
+
+  for (auto& [buf_id2d, stat] : pillars)
+  {
+      if (stat.z_values.empty())
+        continue;
+
+      double selected_height = stat.max_z;
+      if (mp_.global_height_use_percentile_)
+      {
+        auto& values = stat.z_values;
+        std::sort(values.begin(), values.end());
+        const size_t n = values.size();
+        const double p = std::clamp(mp_.global_height_percentile_, 0.0, 1.0);
+        const size_t idx = static_cast<size_t>(std::round((n - 1) * p));
+        selected_height = values[idx];
+      }
+
+      double current_z = md_.global_elevation_buffer_[buf_id2d];
+      if (current_z == UNKNOWN_HEIGHT)
+      {
+        md_.global_elevation_buffer_[buf_id2d] = selected_height;
+      }
+      else
+      {
+        // 与 ground 一致：拒绝异常突增，避免高噪点把高程图抬高
+        if (selected_height - current_z > 0.15)
+          continue;
+        md_.global_elevation_buffer_[buf_id2d] = (1.0 - alpha) * current_z + alpha * selected_height;
+      }
   }
 
   // 2. 第二遍遍历：上帝视角的中科大占据率审判
@@ -1433,6 +1630,7 @@ void GridMap::clearBuffer(char casein, int bound)
          Eigen::Vector2i id_global_2d(x, y);
          int id_buf_2d = globalIdx2BufIdx2D(id_global_2d);
          md_.elevation_buffer_[id_buf_2d] = UNKNOWN_HEIGHT;
+        md_.global_elevation_buffer_[id_buf_2d] = UNKNOWN_HEIGHT;
       }
 
       for (int z = (casein == 4 ? bound : md_.ringbuffer_lowbound3i_(2)); z <= (casein == 5 ? bound : md_.ringbuffer_upbound3i_(2)); ++z)

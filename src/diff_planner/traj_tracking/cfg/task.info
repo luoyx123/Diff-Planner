@@ -1,0 +1,68 @@
+; SQP settings
+sqp
+{
+  nThreads                              2
+  dt                                    0.1
+  sqpIteration                          10
+  inequalityConstraintMu                0.1
+  inequalityConstraintDelta             0.2
+  useFeedbackPolicy                     true
+  projectStateInputEqualityConstraints  true
+  printSolverStatistics                 false
+  printSolverStatus                     false
+  printLinesearch                       false
+  integratorType                        RK2
+  threadPriority                        50
+}
+
+; Rollout settings
+rollout
+{
+  AbsTolODE                       1e-5
+  RelTolODE                       1e-3
+  timeStep                        0.02
+  maxNumStepsPerSecond            10000
+  checkNumericalStability         true
+}
+
+mpc
+{
+  timeHorizon                     2.0
+  solutionTimeWindow              2.0
+  coldStart                       false
+
+  debugPrint                      false
+
+  mpcDesiredFrequency             100
+  mrtDesiredFrequency             400
+}
+
+initialState
+{
+   (0,0)  5.0
+   (1,0)  8.0
+   (2,0)  0.0
+   (3,0)  0.0
+}
+
+Q
+{
+    (0,0)   80.0  ;x
+    (1,1)   80.0  ;y
+    (2,2)   60.0  ;v
+    (3,3)   60.0  ;phi
+}
+
+R
+{
+    (0,0)   0.2   ;a
+    (1,1)   0.1   ;w
+}
+
+Q_final
+{
+    (0,0)   80.0
+    (1,1)   80.0
+    (2,2)   50.0
+    (3,3)   60.0
+}

@@ -931,10 +931,11 @@ namespace diff_planner
                   raw_max_turn_deg, used_max_turn_deg);
     }
 
-    // Global guide trajectory should prioritize geometric path fidelity.
-    // Using odom velocity here can inject a large lateral swing at trajectory start.
-    start_vel_planar.setZero();
-    start_acc_planar.setZero();
+    if (!use_real_start_state_for_global_)
+    {
+      start_vel_planar.setZero();
+      start_acc_planar.setZero();
+    }
 
     poly_traj::MinJerkOpt globalMJO;
     Eigen::Matrix<double, 3, 3> headState, tailState;
