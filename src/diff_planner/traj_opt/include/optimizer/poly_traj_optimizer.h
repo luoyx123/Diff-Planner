@@ -215,6 +215,10 @@ namespace diff_planner
     std::vector<ConstraintPoints> distinctiveTrajs(vector<std::pair<int, int>> segments);
 
   private:
+    bool findNearbyFreeAstarEndpoint(const Eigen::Vector3d &raw_pt,
+                                     const Eigen::Vector3d &ref_pt,
+                                     Eigen::Vector3d &adjusted_pt) const;
+
     /* callbacks by the L-BFGS optimizer */
     static double costFunctionCallback(void *func_data, const double *x, double *grad, const int n);
 

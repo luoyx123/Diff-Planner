@@ -29,6 +29,69 @@ using namespace std;
 
 namespace diff_planner
 {
+  bool PolyTrajOptimizer::findNearbyFreeAstarEndpoint(const Eigen::Vector3d &raw_pt,
+                                                      const Eigen::Vector3d &ref_pt,
+                                                      Eigen::Vector3d &adjusted_pt) const
+  {
+    adjusted_pt = raw_pt;
+    adjusted_pt(2) = 0.0;
+    if (!grid_map_)
+    {
+      return false;
+    }
+
+    if (grid_map_->getInflateOccupancy(adjusted_pt) == 0)
+    {
+      return true;
+    }
+
+    const double res = std::max(0.05, grid_map_->getResolution());
+    Eigen::Vector3d dir = ref_pt - raw_pt;
+    dir(2) = 0.0;
+    if (dir.norm() < 1e-3)
+    {
+      dir = Eigen::Vector3d::UnitX();
+    }
+    else
+    {
+      dir.normalize();
+    }
+
+    double best_score = -1e18;
+    bool found = false;
+    for (double r = res; r <= 1.0; r += res)
+    {
+      for (int k = 0; k < 24; ++k)
+      {
+        const double ang = (2.0 * M_PI * static_cast<double>(k)) / 24.0;
+        Eigen::Vector3d q = adjusted_pt;
+        q.x() += r * std::cos(ang);
+        q.y() += r * std::sin(ang);
+        q.z() = 0.0;
+        if (grid_map_->getInflateOccupancy(q) != 0)
+        {
+          continue;
+        }
+
+        const Eigen::Vector3d delta = q - raw_pt;
+        const double delta_norm = delta.head<2>().norm();
+        const double align = delta_norm > 1e-3 ? delta.normalized().dot(dir) : 0.0;
+        const double score = 0.3 * align - delta_norm;
+        if (!found || score > best_score)
+        {
+          best_score = score;
+          adjusted_pt = q;
+          found = true;
+        }
+      }
+      if (found)
+      {
+        return true;
+      }
+    }
+    return false;
+  }
+
   static Eigen::Vector3d normalizedPlanarDirection(const Eigen::Vector3d &dir)
   {
     Eigen::Vector3d planar_dir = dir;
@@ -473,6 +536,8 @@ namespace diff_planner
       segment_ids[i].first = out_idx;
 
       Eigen::Vector3d in(init_points.col(in_idx)), out(init_points.col(out_idx));
+      findNearbyFreeAstarEndpoint(in, out, in);
+      findNearbyFreeAstarEndpoint(out, in, out);
       ASTAR_RET ret = a_star_->AstarSearch(grid_map_->getResolution(), in, out);
       if (ret == ASTAR_RET::SUCCESS)
       {
@@ -498,6 +563,8 @@ namespace diff_planner
             if (in_try <= out_try)
               continue;
             Eigen::Vector3d in2(init_points.col(in_try)), out2(init_points.col(out_try));
+            findNearbyFreeAstarEndpoint(in2, out2, in2);
+            findNearbyFreeAstarEndpoint(out2, in2, out2);
             ASTAR_RET ret2 = a_star_->AstarSearch(grid_map_->getResolution(), in2, out2);
             if (ret2 == ASTAR_RET::SUCCESS)
             {
@@ -895,6 +962,8 @@ namespace diff_planner
 
         /*** a star search ***/
         Eigen::Vector3d in(cps_.points.col(in_idx)), out(cps_.points.col(out_idx));
+        findNearbyFreeAstarEndpoint(in, out, in);
+        findNearbyFreeAstarEndpoint(out, in, out);
         ASTAR_RET ret = a_star_->AstarSearch(/*(in-out).norm()/10+0.05*/ grid_map_->getResolution(), in, out);
         if (ret == ASTAR_RET::SUCCESS)
         {
@@ -920,6 +989,8 @@ namespace diff_planner
               if (in_try <= out_try)
                 continue;
               Eigen::Vector3d in2(cps_.points.col(in_try)), out2(cps_.points.col(out_try));
+              findNearbyFreeAstarEndpoint(in2, out2, in2);
+              findNearbyFreeAstarEndpoint(out2, in2, out2);
               ASTAR_RET ret2 = a_star_->AstarSearch(grid_map_->getResolution(), in2, out2);
               if (ret2 == ASTAR_RET::SUCCESS)
               {

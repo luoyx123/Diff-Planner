@@ -208,6 +208,7 @@ private:
   void publishMapInflate();
   void publishOccupancyGrid2D();
   void publishGlobalOccupancyGrid2D();
+  void publishGlobalInflatedOccupancyGrid2D();
   void publishGlobalSlopeGrid2D();
   void showElevationMap();
   void showGlobalElevationMap();
@@ -249,7 +250,9 @@ private:
   bool checkDepthOdomNeedupdate();
   void initMapBoundary();
   int8_t computeLocalOccupancyState2D(int x, int y);
+  int8_t computeLocalInflatedOccupancyState2D(int x, int y);
   void updateGlobalOccupancyGrid2D();
+  void updateGlobalInflatedOccupancyGrid2D();
   void updateGlobalElevationGrid2D();
   double computeGlobalSlopeDeg2D(int x, int y) const;
   static int8_t encodeSlopeDeg(double slope_deg, double max_slope_deg);
@@ -282,6 +285,7 @@ private:
     rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr map_pub_, map_inf_pub_;
     rclcpp::Publisher<nav_msgs::msg::OccupancyGrid>::SharedPtr occ_grid_pub_;
     rclcpp::Publisher<nav_msgs::msg::OccupancyGrid>::SharedPtr global_occ_grid_pub_;
+    rclcpp::Publisher<nav_msgs::msg::OccupancyGrid>::SharedPtr global_occ_inflate_grid_pub_;
     rclcpp::Publisher<nav_msgs::msg::OccupancyGrid>::SharedPtr global_slope_grid_pub_;
     rclcpp::TimerBase::SharedPtr occ_timer_, vis_timer_, fading_timer_;
 
@@ -294,6 +298,7 @@ private:
   std::shared_ptr<tf2_ros::TransformListener> tf_listener_;
 
   std::unordered_map<int64_t, int8_t> global_occ_grid_2d_;
+  std::unordered_map<int64_t, int8_t> global_occ_inflate_grid_2d_;
   std::unordered_map<int64_t, double> global_elevation_grid_2d_;
   bool global_occ_bounds_initialized_{false};
   Eigen::Vector2i global_occ_lowbound2i_{Eigen::Vector2i::Zero()};

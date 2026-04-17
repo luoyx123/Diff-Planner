@@ -65,6 +65,13 @@ def generate_launch_description():
             "fsm/reverse_escape_linear_vel": -0.35,
             "fsm/reverse_escape_duration_s": 0.8,
             "fsm/reverse_escape_near_radius": 0.35,
+            # Escape scan: choose a nearby direction that leaves inflation and avoids sharp height change,
+            # then command body-frame velocity for a short time to get unstuck before replanning.
+            "fsm/escape_scan_radius": 1.0,
+            "fsm/escape_max_height_delta": 0.08,
+            "fsm/escape_cmd_speed": 1.0,
+            "fsm/escape_cmd_kp_yaw": 1.5,
+            "fsm/escape_cmd_max_w": 1.2,
             "fsm/enable_external_replan_trigger": True,
             "fsm/external_replan_min_interval": 0.2,
             "fsm/external_replan_topic": "/tracking/replan",

@@ -57,6 +57,7 @@ class ExploreFSM {
   rclcpp::Node::SharedPtr node_;
 
   rclcpp::Subscription<nav_msgs::msg::OccupancyGrid>::SharedPtr map_sub_;
+  rclcpp::Subscription<nav_msgs::msg::OccupancyGrid>::SharedPtr inflate_map_sub_;
   rclcpp::Subscription<nav_msgs::msg::OccupancyGrid>::SharedPtr slope_sub_;
   rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_sub_;
   rclcpp::Subscription<traj_utils::msg::PolyTraj>::SharedPtr traj_sub_;
@@ -75,6 +76,7 @@ class ExploreFSM {
   rclcpp::TimerBase::SharedPtr timer_;
 
   nav_msgs::msg::OccupancyGrid::SharedPtr latest_map_;
+  nav_msgs::msg::OccupancyGrid::SharedPtr latest_inflate_map_;
   nav_msgs::msg::OccupancyGrid::SharedPtr latest_slope_map_;
   Eigen::Vector2d robot_pos_{Eigen::Vector2d::Zero()};
   double robot_yaw_{0.0};
@@ -84,6 +86,7 @@ class ExploreFSM {
   bool auto_start_{true};
 
   std::vector<BlacklistEntry> blacklist_world_;
+  std::vector<BlacklistEntry> reached_goal_cooldown_world_;
   std::optional<Eigen::Vector2d> current_goal_world_;
 
   rclcpp::Time goal_sent_time_{0, 0, RCL_ROS_TIME};
@@ -118,6 +121,8 @@ class ExploreFSM {
   double recovery_trigger_clearance_m_{0.18};
   int finish_retry_cycles_thresh_{3};
   double goal_bound_margin_m_{0.7};
+  double reached_goal_cooldown_s_{12.0};
+  double reached_goal_cooldown_radius_m_{0.8};
   bool show_status_text_{true};
   double status_text_z_m_{0.9};
   bool show_invalid_goal_markers_{true};
@@ -142,6 +147,7 @@ class ExploreFSM {
   rclcpp::Time last_progress_time_{0, 0, RCL_ROS_TIME};
 
   std::string map_topic_{"/grid_map/occupancy2d_global"};
+  std::string inflate_map_topic_{"/grid_map/occupancy2d_global_inflate"};
   std::string slope_topic_{"/grid_map/slope2d_global"};
   std::string odom_topic_{"/odom_world"};
   std::string traj_topic_{"/drone_0_planning/trajectory"};
@@ -167,6 +173,7 @@ class ExploreFSM {
   std::vector<Eigen::Vector2d> invalid_too_steep_world_;
 
   void mapCallback(const nav_msgs::msg::OccupancyGrid::SharedPtr msg);
+  void inflateMapCallback(const nav_msgs::msg::OccupancyGrid::SharedPtr msg);
   void slopeCallback(const nav_msgs::msg::OccupancyGrid::SharedPtr msg);
   void odomCallback(const nav_msgs::msg::Odometry::SharedPtr msg);
   void trajCallback(const traj_utils::msg::PolyTraj::SharedPtr msg);
@@ -194,11 +201,14 @@ class ExploreFSM {
   Eigen::Vector2d cellToWorld(const nav_msgs::msg::OccupancyGrid& map, const cv::Point& c) const;
 
   bool isBlacklisted(const Eigen::Vector2d& p) const;
+  bool isRecentlyReached(const Eigen::Vector2d& p) const;
   bool isWithinGoalBounds(const Eigen::Vector2d& p) const;
   bool querySlopeDeg(const Eigen::Vector2d& p, double& slope_deg) const;
   bool robotNeedsRecovery(const nav_msgs::msg::OccupancyGrid& map) const;
   void cleanupBlacklist();
+  void cleanupReachedGoalCooldown();
   void addBlacklist(const Eigen::Vector2d& p);
+  void addReachedGoalCooldown(const Eigen::Vector2d& p);
   bool tryPublishRecoveryGoal(const nav_msgs::msg::OccupancyGrid& map,
                               const std::string& trigger_reason);
   void publishGoal(const Eigen::Vector2d& p);

@@ -90,6 +90,11 @@ namespace diff_planner
     double reverse_escape_linear_vel_{-0.35};
     double reverse_escape_duration_s_{0.8};
     double reverse_escape_near_radius_{0.35};
+    double escape_scan_radius_{1.0};
+    double escape_max_height_delta_{0.08};
+    double escape_cmd_speed_{1.0};
+    double escape_cmd_kp_yaw_{1.5};
+    double escape_cmd_max_w_{1.2};
     bool enable_external_replan_trigger_;
     double external_replan_min_interval_;
     double last_external_replan_time_{-1e9};
@@ -106,6 +111,7 @@ namespace diff_planner
     Eigen::Vector3d final_goal_;                             // goal state
     Eigen::Vector3d local_target_pt_, local_target_vel_; // local target state
     Eigen::Vector3d odom_pos_, odom_vel_, odom_acc_;     // odometry state
+    double odom_yaw_{0.0};
     std::vector<Eigen::Vector3d> wps_;
 
     /* ROS utils */
@@ -147,6 +153,7 @@ namespace diff_planner
     void handleReverseEscape();
     bool isRobotInInflation() const;
     bool isRobotNearInflation() const;
+    bool computeEscapeCommand(double &linear_x, double &angular_z) const;
     bool findNearbyFreePlanningStart(const Eigen::Vector3d &raw_start,
                                      const Eigen::Vector3d &goal,
                                      Eigen::Vector3d &adjusted_start) const;

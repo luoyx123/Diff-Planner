@@ -7,6 +7,7 @@ from launch_ros.actions import Node
 def generate_launch_description():
     args = [
         DeclareLaunchArgument("map_topic", default_value="/grid_map/occupancy2d_global"),
+        DeclareLaunchArgument("inflate_map_topic", default_value="/grid_map/occupancy2d_global_inflate"),
         DeclareLaunchArgument("slope_topic", default_value="/grid_map/slope2d_global"),
         DeclareLaunchArgument("odom_topic", default_value="/mbot/ground_truth/odom"),
         DeclareLaunchArgument("traj_topic", default_value="/drone_0_planning/trajectory"),
@@ -24,6 +25,7 @@ def generate_launch_description():
         output="screen",
         parameters=[{
             "explore/map_topic": LaunchConfiguration("map_topic"),
+            "explore/inflate_map_topic": LaunchConfiguration("inflate_map_topic"),
             "explore/slope_topic": LaunchConfiguration("slope_topic"),
             "explore/odom_topic": LaunchConfiguration("odom_topic"),
             "explore/traj_topic": LaunchConfiguration("traj_topic"),
@@ -36,7 +38,7 @@ def generate_launch_description():
             "explore/unknown_grid_topic": "explore/unknown_grid",
             "explore/show_status_text": LaunchConfiguration("show_status_text"),
             "explore/show_invalid_goal_markers": LaunchConfiguration("show_invalid_goal_markers"),
-            "explore/show_frontier_debug_cv": True,
+            "explore/show_frontier_debug_cv": False,
             "explore/enable_debug_bool_publish": True,
             "explore/status_text_z_m": 0.9,
             "explore/auto_start": True,
@@ -67,6 +69,8 @@ def generate_launch_description():
             "explore/planner_timeout_recovery_thresh": 4,
             "explore/recovery_trigger_clearance_m": 0.30,
             "explore/goal_bound_margin_m": 0.7,
+            "explore/reached_goal_cooldown_s": 12.0,
+            "explore/reached_goal_cooldown_radius_m": 0.8,
             "explore/max_goal_x": LaunchConfiguration("max_goal_x"),
             "explore/max_goal_y": LaunchConfiguration("max_goal_y"),
         }]

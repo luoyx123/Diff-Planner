@@ -2,7 +2,6 @@
 #include <plan_manage/diff_replan_fsm.h>
 
 #include <chrono>
-
 namespace diff_planner
 {
 
@@ -37,6 +36,11 @@ namespace diff_planner
     reverse_escape_linear_vel_ = nh->declare_parameter("fsm/reverse_escape_linear_vel", -0.35);
     reverse_escape_duration_s_ = nh->declare_parameter("fsm/reverse_escape_duration_s", 0.8);
     reverse_escape_near_radius_ = nh->declare_parameter("fsm/reverse_escape_near_radius", 0.35);
+    escape_scan_radius_ = nh->declare_parameter("fsm/escape_scan_radius", 1.0);
+    escape_max_height_delta_ = nh->declare_parameter("fsm/escape_max_height_delta", 0.08);
+    escape_cmd_speed_ = nh->declare_parameter("fsm/escape_cmd_speed", 1.0);
+    escape_cmd_kp_yaw_ = nh->declare_parameter("fsm/escape_cmd_kp_yaw", 1.5);
+    escape_cmd_max_w_ = nh->declare_parameter("fsm/escape_cmd_max_w", 1.2);
     enable_external_replan_trigger_ = nh->declare_parameter("fsm/enable_external_replan_trigger", true);
     external_replan_min_interval_ = nh->declare_parameter("fsm/external_replan_min_interval", 0.2);
     const std::string external_replan_topic = nh->declare_parameter("fsm/external_replan_topic", std::string("/tracking/replan"));
@@ -449,6 +453,74 @@ namespace diff_planner
     return false;
   }
 
+  bool DiffReplanFSM::computeEscapeCommand(double &linear_x, double &angular_z) const
+  {
+    linear_x = reverse_escape_linear_vel_;
+    angular_z = 0.0;
+    if (!planner_manager_ || !planner_manager_->grid_map_)
+    {
+      return false;
+    }
+
+    const double current_z = planner_manager_->grid_map_->getNearestKnownElevation(odom_pos_.x(), odom_pos_.y(), 0.5);
+    double best_score = -1e18;
+    double best_heading = odom_yaw_ + M_PI;
+    bool found = false;
+
+    for (int k = 0; k < 24; ++k)
+    {
+      const double heading = odom_yaw_ + (2.0 * M_PI * static_cast<double>(k)) / 24.0;
+      Eigen::Vector3d q = odom_pos_;
+      q.x() += escape_scan_radius_ * std::cos(heading);
+      q.y() += escape_scan_radius_ * std::sin(heading);
+      q.z() = 0.0;
+
+      const int occ = planner_manager_->grid_map_->getInflateOccupancy(q);
+      const double qz = planner_manager_->grid_map_->getNearestKnownElevation(q.x(), q.y(), 0.5);
+      if (qz == UNKNOWN_HEIGHT)
+      {
+        continue;
+      }
+      if (current_z != UNKNOWN_HEIGHT && std::abs(qz - current_z) > escape_max_height_delta_)
+      {
+        continue;
+      }
+
+      double score = 0.0;
+      score -= static_cast<double>(occ > 0) * 5.0;
+      score -= 0.5 * std::abs(qz - current_z);
+
+      for (double s = 0.2; s <= escape_scan_radius_; s += 0.2)
+      {
+        Eigen::Vector3d mid = odom_pos_;
+        mid.x() += s * std::cos(heading);
+        mid.y() += s * std::sin(heading);
+        mid.z() = 0.0;
+        if (planner_manager_->grid_map_->getInflateOccupancy(mid) != 0)
+        {
+          score -= 2.0;
+        }
+      }
+
+      if (!found || score > best_score)
+      {
+        best_score = score;
+        best_heading = heading;
+        found = true;
+      }
+    }
+
+    if (!found)
+    {
+      return false;
+    }
+
+    const double heading_err = std::atan2(std::sin(best_heading - odom_yaw_), std::cos(best_heading - odom_yaw_));
+    linear_x = escape_cmd_speed_;
+    angular_z = std::clamp(escape_cmd_kp_yaw_ * heading_err, -escape_cmd_max_w_, escape_cmd_max_w_);
+    return true;
+  }
+
   void DiffReplanFSM::publishPlanningDebugSignals()
   {
     const bool in_inflation = isRobotInInflation();
@@ -508,8 +580,11 @@ namespace diff_planner
     geometry_msgs::msg::Twist cmd;
     if (now_sec <= reverse_escape_until_)
     {
-      cmd.linear.x = reverse_escape_linear_vel_;
-      cmd.angular.z = 0.0;
+      if (!computeEscapeCommand(cmd.linear.x, cmd.angular.z))
+      {
+        cmd.linear.x = reverse_escape_linear_vel_;
+        cmd.angular.z = 0.0;
+      }
       recovery_cmd_pub_->publish(cmd);
       return;
     }
@@ -1165,6 +1240,10 @@ namespace diff_planner
     odom_vel_(0) = msg->twist.twist.linear.x;
     odom_vel_(1) = msg->twist.twist.linear.y;
     odom_vel_(2) = 0.0;
+    const auto &q = msg->pose.pose.orientation;
+    const double siny_cosp = 2.0 * (q.w * q.z + q.x * q.y);
+    const double cosy_cosp = 1.0 - 2.0 * (q.y * q.y + q.z * q.z);
+    odom_yaw_ = std::atan2(siny_cosp, cosy_cosp);
 
     have_odom_ = true;
   }

@@ -32,6 +32,7 @@ void ExploreFSM::init(const rclcpp::Node::SharedPtr& node) {
 
   // ---- ROS interfaces ----
   map_topic_ = node_->declare_parameter("explore/map_topic", map_topic_);
+  inflate_map_topic_ = node_->declare_parameter("explore/inflate_map_topic", inflate_map_topic_);
   slope_topic_ = node_->declare_parameter("explore/slope_topic", slope_topic_);
   odom_topic_ = node_->declare_parameter("explore/odom_topic", odom_topic_);
   traj_topic_ = node_->declare_parameter("explore/traj_topic", traj_topic_);
@@ -86,6 +87,9 @@ void ExploreFSM::init(const rclcpp::Node::SharedPtr& node) {
       node_->declare_parameter("explore/recovery_trigger_clearance_m", 0.18);
   finish_retry_cycles_thresh_ = node_->declare_parameter("explore/finish_retry_cycles_thresh", 3);
   goal_bound_margin_m_ = node_->declare_parameter("explore/goal_bound_margin_m", 0.7);
+  reached_goal_cooldown_s_ = node_->declare_parameter("explore/reached_goal_cooldown_s", 12.0);
+  reached_goal_cooldown_radius_m_ =
+      node_->declare_parameter("explore/reached_goal_cooldown_radius_m", 0.8);
   show_status_text_ = node_->declare_parameter("explore/show_status_text", true);
   status_text_z_m_ = node_->declare_parameter("explore/status_text_z_m", 0.9);
   show_invalid_goal_markers_ = node_->declare_parameter("explore/show_invalid_goal_markers", true);
@@ -107,6 +111,8 @@ void ExploreFSM::init(const rclcpp::Node::SharedPtr& node) {
 
   map_sub_ = node_->create_subscription<nav_msgs::msg::OccupancyGrid>(
       map_topic_, 1, std::bind(&ExploreFSM::mapCallback, this, std::placeholders::_1));
+  inflate_map_sub_ = node_->create_subscription<nav_msgs::msg::OccupancyGrid>(
+      inflate_map_topic_, 1, std::bind(&ExploreFSM::inflateMapCallback, this, std::placeholders::_1));
   slope_sub_ = node_->create_subscription<nav_msgs::msg::OccupancyGrid>(
       slope_topic_, 1, std::bind(&ExploreFSM::slopeCallback, this, std::placeholders::_1));
   odom_sub_ = node_->create_subscription<nav_msgs::msg::Odometry>(
@@ -136,6 +142,10 @@ void ExploreFSM::init(const rclcpp::Node::SharedPtr& node) {
 
 void ExploreFSM::mapCallback(const nav_msgs::msg::OccupancyGrid::SharedPtr msg) {
   latest_map_ = msg;
+}
+
+void ExploreFSM::inflateMapCallback(const nav_msgs::msg::OccupancyGrid::SharedPtr msg) {
+  latest_inflate_map_ = msg;
 }
 
 void ExploreFSM::slopeCallback(const nav_msgs::msg::OccupancyGrid::SharedPtr msg) {
@@ -190,15 +200,16 @@ void ExploreFSM::timerCallback() {
     return;
   }
 
-  if (!latest_map_ || !have_odom_) {
+  if (!latest_map_ || !latest_inflate_map_ || !have_odom_) {
     return;
   }
 
   publishKnownUnknownGrids(*latest_map_);
   cleanupBlacklist();
+  cleanupReachedGoalCooldown();
   publishStatusText();
   publishInvalidGoalMarkers();
-  publishDebugSignals(*latest_map_);
+  publishDebugSignals(*latest_inflate_map_);
 
   // PLAN cycle: detect frontier -> run BFS distance field -> pick best goal -> publish.
   if (state_ == State::WAIT_DATA || state_ == State::PLAN_GOAL) {
@@ -221,9 +232,11 @@ void ExploreFSM::timerCallback() {
     }
     no_frontier_cycles_ = 0;
 
+    const nav_msgs::msg::OccupancyGrid& nav_map = *latest_inflate_map_;
+
     std::vector<int> dist;
     int start_idx = -1;
-    if (!computeDistanceField(*latest_map_, dist, start_idx)) {
+    if (!computeDistanceField(nav_map, dist, start_idx)) {
       status_text_ = "state=PLAN_GOAL | bfs_failed robot_has_no_free_seed";
       RCLCPP_WARN_THROTTLE(node_->get_logger(), *node_->get_clock(), 1000,
                            "Explore BFS failed: robot is outside/free-space not found.");
@@ -231,7 +244,7 @@ void ExploreFSM::timerCallback() {
     }
 
     FrontierCandidate best;
-    if (!selectGoal(*latest_map_, dist, candidates, best)) {
+    if (!selectGoal(nav_map, dist, candidates, best)) {
       status_text_ = "state=PLAN_GOAL | invalid cycle=" +
                      std::to_string(all_invalid_cycles_ + 1) + "/" +
                      std::to_string(std::max(1, finish_retry_cycles_thresh_)) +
@@ -240,8 +253,8 @@ void ExploreFSM::timerCallback() {
       ++all_invalid_cycles_;
       RCLCPP_WARN(node_->get_logger(), "[EXPLORE] Frontier goals invalid detail: %s",
                   last_invalid_summary_.c_str());
-      if (robotNeedsRecovery(*latest_map_) &&
-          tryPublishRecoveryGoal(*latest_map_, "all_frontiers_blacklisted_or_unreachable")) {
+      if (robotNeedsRecovery(nav_map) &&
+          tryPublishRecoveryGoal(nav_map, "all_frontiers_blacklisted_or_unreachable")) {
         return;
       }
       if (all_invalid_cycles_ >= std::max(1, finish_retry_cycles_thresh_) &&
@@ -310,12 +323,14 @@ void ExploreFSM::timerCallback() {
 
     const double d_goal = (robot_pos_ - *current_goal_world_).norm();
     const double elapsed = (node_->now() - goal_sent_time_).seconds();
+    const nav_msgs::msg::OccupancyGrid& nav_map = *latest_inflate_map_;
     if (got_planner_response_ &&
         elapsed > std::max(0.0, min_exec_time_before_goal_check_s_) &&
         d_goal < goal_reach_radius_m_) {
       consecutive_planner_timeouts_ = 0;
       blacklist_reset_used_ = false;
       status_text_ = "state=EXEC_TRAJ | goal_reached";
+      addReachedGoalCooldown(*current_goal_world_);
       transition(State::PLAN_GOAL, "goal_reached");
       return;
     }
@@ -336,8 +351,8 @@ void ExploreFSM::timerCallback() {
       got_planner_response_ = false;
       ++consecutive_planner_timeouts_;
       if (consecutive_planner_timeouts_ >= std::max(1, planner_timeout_recovery_thresh_) &&
-          robotNeedsRecovery(*latest_map_) &&
-          tryPublishRecoveryGoal(*latest_map_, "planner_timeout_recovery")) {
+          robotNeedsRecovery(nav_map) &&
+          tryPublishRecoveryGoal(nav_map, "planner_timeout_recovery")) {
         return;
       }
       transition(State::PLAN_GOAL, "planner_timeout");
@@ -751,7 +766,7 @@ bool ExploreFSM::selectGoal(const nav_msgs::msg::OccupancyGrid& map,
       continue;
     }
 
-    if (isBlacklisted(p)) {
+    if (isBlacklisted(p) || isRecentlyReached(p)) {
       ++filtered_blacklisted;
       invalid_blacklisted_world_.push_back(p);
       continue;
@@ -885,6 +900,15 @@ bool ExploreFSM::isBlacklisted(const Eigen::Vector2d& p) const {
   return false;
 }
 
+bool ExploreFSM::isRecentlyReached(const Eigen::Vector2d& p) const {
+  for (const auto& b : reached_goal_cooldown_world_) {
+    if ((p - b.pos).norm() < reached_goal_cooldown_radius_m_) {
+      return true;
+    }
+  }
+  return false;
+}
+
 bool ExploreFSM::isWithinGoalBounds(const Eigen::Vector2d& p) const {
   return p.x() <= max_goal_x_ - goal_bound_margin_m_ &&
          p.y() <= max_goal_y_ - goal_bound_margin_m_ &&
@@ -945,9 +969,29 @@ void ExploreFSM::cleanupBlacklist() {
       blacklist_world_.end());
 }
 
+void ExploreFSM::cleanupReachedGoalCooldown() {
+  if (reached_goal_cooldown_s_ <= 0.0) {
+    reached_goal_cooldown_world_.clear();
+    return;
+  }
+  const rclcpp::Time now = node_->now();
+  reached_goal_cooldown_world_.erase(
+      std::remove_if(reached_goal_cooldown_world_.begin(), reached_goal_cooldown_world_.end(),
+                     [&](const BlacklistEntry& e) {
+                       return (now - e.stamp).seconds() > reached_goal_cooldown_s_;
+                     }),
+      reached_goal_cooldown_world_.end());
+}
+
 void ExploreFSM::addBlacklist(const Eigen::Vector2d& p) {
   if (!isBlacklisted(p)) {
     blacklist_world_.push_back(BlacklistEntry{p, node_->now()});
+  }
+}
+
+void ExploreFSM::addReachedGoalCooldown(const Eigen::Vector2d& p) {
+  if (!isRecentlyReached(p)) {
+    reached_goal_cooldown_world_.push_back(BlacklistEntry{p, node_->now()});
   }
 }
 
@@ -990,7 +1034,7 @@ bool ExploreFSM::tryPublishRecoveryGoal(const nav_msgs::msg::OccupancyGrid& map,
       if (d < min_recovery_dist || d > recovery_goal_max_dist_m_ || !isWithinGoalBounds(p)) {
         continue;
       }
-      if (isBlacklisted(p)) {
+      if (isBlacklisted(p) || isRecentlyReached(p)) {
         continue;
       }
 
