@@ -1,0 +1,4 @@
+float32 direction_x
+float32 direction_y
+float32 start_vel_x
+float32 start_vel_y

@@ -213,11 +213,13 @@ namespace diff_planner
     for (double t = 0.0; t < traj_duration; t += t_step)
     {
       // Check velocity constraint
+      Eigen::Vector3d pos = traj.getPos(t);
       Eigen::Vector3d vel = traj.getVel(t);
-      if (vel.norm() > max_vel_+ vel_tolerance_)
+      const double max_vel_local = terrainVelocityLimitAtPosition(pos, vel);
+      if (vel.norm() > max_vel_local + vel_tolerance_)
       {
         ROS_WARN_STREAM("Dynamic feasibility check failed: velocity limit exceeded at t="
-                        << t << ", |v|=" << vel.norm() << " > " << max_vel_ + 1.0);
+                        << t << ", |v|=" << vel.norm() << " > " << max_vel_local + vel_tolerance_);
         return false; // Violation found
       }
 
@@ -233,7 +235,9 @@ namespace diff_planner
 
     // Check the very last point
     Eigen::Vector3d vel_end = traj.getVel(traj_duration);
-    if (vel_end.norm() > max_vel_ + vel_tolerance_)
+    const Eigen::Vector3d pos_end = traj.getPos(traj_duration);
+    const double max_vel_end = terrainVelocityLimitAtPosition(pos_end, vel_end);
+    if (vel_end.norm() > max_vel_end + vel_tolerance_)
     {
       ROS_WARN_STREAM("Dynamic feasibility check failed: velocity limit exceeded at the end of trajectory.");
       return false;
@@ -1625,7 +1629,7 @@ namespace diff_planner
         }
 
         // feasibility
-        if (feasibilityGradCostV(vel, gradv, costv))
+        if (feasibilityGradCostV(vel, pos, gradv, costv))
         {
           gradv(2) = 0.0;
           gradViolaVc = beta1 * gradv.transpose();
@@ -1872,11 +1876,65 @@ namespace diff_planner
     return ret;
   }
 
+  double PolyTrajOptimizer::queryTerrainHeight(double x, double y) const
+  {
+    double z = grid_map_->getElevation(x, y);
+    if (z == UNKNOWN_HEIGHT)
+    {
+      z = grid_map_->getNearestKnownElevation(x, y, std::max(terrain_vel_boost_lookahead_, 0.4));
+    }
+    return z;
+  }
+
+  double PolyTrajOptimizer::terrainVelocityLimitAtPosition(const Eigen::Vector3d &p,
+                                                           const Eigen::Vector3d &v) const
+  {
+    if (!enable_terrain_vel_boost_)
+    {
+      return max_vel_;
+    }
+
+    Eigen::Vector3d planar_v = v;
+    planar_v(2) = 0.0;
+    const double speed_planar = planar_v.norm();
+    if (speed_planar < 1e-3)
+    {
+      return max_vel_;
+    }
+
+    const double z0 = queryTerrainHeight(p.x(), p.y());
+    if (z0 == UNKNOWN_HEIGHT)
+    {
+      return max_vel_;
+    }
+
+    const Eigen::Vector2d dir = planar_v.head<2>() / speed_planar;
+    const Eigen::Vector2d ahead_xy = p.head<2>() + terrain_vel_boost_lookahead_ * dir;
+    const double z1 = queryTerrainHeight(ahead_xy.x(), ahead_xy.y());
+    if (z1 == UNKNOWN_HEIGHT)
+    {
+      return max_vel_;
+    }
+
+    const double uphill_grade =
+        std::max(0.0, (z1 - z0) / std::max(terrain_vel_boost_lookahead_, 1e-3));
+    if (uphill_grade <= 1e-3)
+    {
+      return max_vel_;
+    }
+
+    const double grade_used = std::min(uphill_grade, std::max(1e-3, terrain_vel_boost_grade_cap_));
+    const double scale = 1.0 + terrain_vel_boost_gain_ * grade_used;
+    return max_vel_ * std::clamp(scale, 1.0, std::max(1.0, terrain_vel_boost_max_scale_));
+  }
+
   bool PolyTrajOptimizer::feasibilityGradCostV(const Eigen::Vector3d &v,
+                                               const Eigen::Vector3d &p,
                                                Eigen::Vector3d &gradv,
                                                double &costv)
   {
-    double vpen = v.squaredNorm() - max_vel_ * max_vel_;
+    const double max_vel_local = terrainVelocityLimitAtPosition(p, v);
+    double vpen = v.squaredNorm() - max_vel_local * max_vel_local;
     if (vpen > 0)
     {
       penalty_diag_stats_.dyn_hit++;
@@ -2097,6 +2155,11 @@ namespace diff_planner
     swarm_violation_cap_ = nh->declare_parameter("optimization/swarm_violation_cap", 1.0);
     dynamic_violation_cap_ = nh->declare_parameter("optimization/dynamic_violation_cap", 4.0);
     yaw_rate_violation_cap_ = nh->declare_parameter("optimization/yaw_rate_violation_cap", 4.0);
+    enable_terrain_vel_boost_ = nh->declare_parameter("optimization/enable_terrain_vel_boost", true);
+    terrain_vel_boost_lookahead_ = nh->declare_parameter("optimization/terrain_vel_boost_lookahead", 0.6);
+    terrain_vel_boost_grade_cap_ = nh->declare_parameter("optimization/terrain_vel_boost_grade_cap", 0.35);
+    terrain_vel_boost_gain_ = nh->declare_parameter("optimization/terrain_vel_boost_gain", 1.2);
+    terrain_vel_boost_max_scale_ = nh->declare_parameter("optimization/terrain_vel_boost_max_scale", 1.8);
   }
 
   void PolyTrajOptimizer::setEnvironment(const GridMap::Ptr &map)

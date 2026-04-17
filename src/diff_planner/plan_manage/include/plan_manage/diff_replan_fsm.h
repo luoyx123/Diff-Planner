@@ -7,7 +7,9 @@
 #include <nav_msgs/msg/odometry.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <std_msgs/msg/empty.hpp>
+#include <std_msgs/msg/bool.hpp>
 #include <std_msgs/msg/float64.hpp>
+#include <std_msgs/msg/float64_multi_array.hpp>
 #include <vector>
 #include <visualization_msgs/msg/marker.hpp>
 
@@ -80,6 +82,14 @@ namespace diff_planner
     bool mondify_final_goal_;
     bool enable_stuck_detect_; // Whether to enable stuck detection
     bool enable_astar_debug_viz_{false};
+    std::string global_frontend_mode_{"straight_first"};
+    int global_frontend_astar_fallback_fail_count_{2};
+    double global_frontend_astar_sample_dist_{0.8};
+    bool enable_reverse_escape_{true};
+    int reverse_escape_fail_threshold_{2};
+    double reverse_escape_linear_vel_{-0.35};
+    double reverse_escape_duration_s_{0.8};
+    double reverse_escape_near_radius_{0.35};
     bool enable_external_replan_trigger_;
     double external_replan_min_interval_;
     double last_external_replan_time_{-1e9};
@@ -87,6 +97,8 @@ namespace diff_planner
     bool have_trigger_, have_target_, have_odom_, have_new_target_, have_recv_pre_agent_, touch_goal_, mandatory_stop_;
     bool pending_replan_transition_{false};
     double pending_replan_deadline_{0.0};
+    bool reverse_escape_active_{false};
+    double reverse_escape_until_{0.0};
     FSM_EXEC_STATE exec_state_;
     int continously_called_times_{0};
 
@@ -110,6 +122,12 @@ namespace diff_planner
     rclcpp::Publisher<traj_utils::msg::MINCOTraj>::SharedPtr broadcast_ploytraj_pub_;
     rclcpp::Publisher<std_msgs::msg::Empty>::SharedPtr heartbeat_pub_;
     rclcpp::Publisher<std_msgs::msg::Float64>::SharedPtr ground_height_pub_;
+    rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr recovery_cmd_pub_;
+    rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr robot_in_inflation_pub_;
+    rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr robot_near_inflation_pub_;
+    rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr reverse_escape_active_pub_;
+    rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr replan_fail_high_pub_;
+    rclcpp::Publisher<std_msgs::msg::Float64MultiArray>::SharedPtr planning_debug_values_pub_;
 
     /* state machine functions */
     void execFSMCallback();
@@ -125,6 +143,19 @@ namespace diff_planner
     bool callReboundReplan(bool flag_use_poly_init, bool flag_randomPolyTraj);
     bool planFromGlobalTraj(const int trial_times = 1);
     bool planFromLocalTraj(const int trial_times = 1);
+    void publishPlanningDebugSignals();
+    void handleReverseEscape();
+    bool isRobotInInflation() const;
+    bool isRobotNearInflation() const;
+    bool findNearbyFreePlanningStart(const Eigen::Vector3d &raw_start,
+                                     const Eigen::Vector3d &goal,
+                                     Eigen::Vector3d &adjusted_start) const;
+    bool planNextWaypointStraightInit(const Eigen::Vector3d &start_pt,
+                                      const Eigen::Vector3d &start_vel,
+                                      const Eigen::Vector3d &next_wp);
+    bool planNextWaypointAstarInit(const Eigen::Vector3d &start_pt,
+                                   const Eigen::Vector3d &start_vel,
+                                   const Eigen::Vector3d &next_wp);
 
     /* global trajectory */
     void waypointCallback(const geometry_msgs::msg::PoseStamped::SharedPtr msg);

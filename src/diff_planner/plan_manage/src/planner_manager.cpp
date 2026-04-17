@@ -6,6 +6,90 @@
 
 namespace diff_planner
 {
+  double DiffPlannerManager::queryTerrainHeight(double x, double y) const
+  {
+    double z = grid_map_->getElevation(x, y);
+    if (z == UNKNOWN_HEIGHT)
+    {
+      z = grid_map_->getNearestKnownElevation(x, y, std::max(terrain_speedup_lookahead_, 0.4));
+    }
+    return z;
+  }
+
+  double DiffPlannerManager::computeUphillSpeedScale(const Eigen::Vector3d &from,
+                                                     const Eigen::Vector3d &to) const
+  {
+    if (!enable_terrain_speedup_)
+    {
+      return 1.0;
+    }
+
+    const Eigen::Vector2d delta_xy = (to - from).head<2>();
+    const double dist_xy = delta_xy.norm();
+    if (dist_xy < 1e-3)
+    {
+      return 1.0;
+    }
+
+    const double z0 = queryTerrainHeight(from.x(), from.y());
+    const double z1 = queryTerrainHeight(to.x(), to.y());
+    if (z0 == UNKNOWN_HEIGHT || z1 == UNKNOWN_HEIGHT)
+    {
+      return 1.0;
+    }
+
+    const double uphill_grade = std::max(0.0, (z1 - z0) / dist_xy);
+    if (uphill_grade <= 1e-3)
+    {
+      return 1.0;
+    }
+
+    const double grade_used = std::min(uphill_grade, std::max(1e-3, terrain_speedup_grade_cap_));
+    const double scale = 1.0 + terrain_speedup_gain_ * grade_used;
+    return std::clamp(scale, 1.0, std::max(1.0, terrain_speedup_max_scale_));
+  }
+
+  double DiffPlannerManager::computeLaunchBoostScale(const Eigen::Vector3d &from,
+                                                     const Eigen::Vector3d &to,
+                                                     const Eigen::Vector3d &start_vel) const
+  {
+    if (!enable_terrain_launch_boost_)
+    {
+      return 1.0;
+    }
+
+    Eigen::Vector3d planar_start_vel = start_vel;
+    planar_start_vel(2) = 0.0;
+    if (planar_start_vel.norm() > terrain_launch_boost_low_speed_thresh_)
+    {
+      return 1.0;
+    }
+
+    const Eigen::Vector2d delta_xy = (to - from).head<2>();
+    const double dist_xy = delta_xy.norm();
+    if (dist_xy < 1e-3)
+    {
+      return 1.0;
+    }
+
+    const double z0 = queryTerrainHeight(from.x(), from.y());
+    const double z1 = queryTerrainHeight(to.x(), to.y());
+    if (z0 == UNKNOWN_HEIGHT || z1 == UNKNOWN_HEIGHT)
+    {
+      return 1.0;
+    }
+
+    const double uphill_grade = std::max(0.0, (z1 - z0) / dist_xy);
+    if (uphill_grade < terrain_launch_boost_min_uphill_grade_)
+    {
+      return 1.0;
+    }
+
+    const double capped_grade = std::min(uphill_grade, std::max(1e-3, terrain_speedup_grade_cap_));
+    const double grade_ratio = capped_grade / std::max(1e-3, terrain_launch_boost_min_uphill_grade_);
+    return std::clamp(1.0 + terrain_speedup_gain_ * grade_ratio, 1.0,
+                      std::max(1.0, terrain_launch_boost_max_scale_));
+  }
 
   // SECTION interfaces for setup and query
 
@@ -36,6 +120,17 @@ namespace diff_planner
     enable_relaxed_init_minco_ = nh->declare_parameter("manager/enable_relaxed_init_minco", true);
     relaxed_init_time_scale_ = nh->declare_parameter("manager/relaxed_init_time_scale", 1.15);
     enable_frontend_time_debug_ = nh->declare_parameter("manager/enable_frontend_time_debug", false);
+    enable_terrain_speedup_ = nh->declare_parameter("manager/enable_terrain_speedup", true);
+    terrain_speedup_lookahead_ = nh->declare_parameter("manager/terrain_speedup_lookahead", 0.6);
+    terrain_speedup_grade_cap_ = nh->declare_parameter("manager/terrain_speedup_grade_cap", 0.35);
+    terrain_speedup_gain_ = nh->declare_parameter("manager/terrain_speedup_gain", 1.2);
+    terrain_speedup_max_scale_ = nh->declare_parameter("manager/terrain_speedup_max_scale", 1.8);
+    max_step_up_height_ = nh->declare_parameter("manager/max_step_up_height", 0.15);
+    max_step_down_height_ = nh->declare_parameter("manager/max_step_down_height", 0.03);
+    enable_terrain_launch_boost_ = nh->declare_parameter("manager/enable_terrain_launch_boost", true);
+    terrain_launch_boost_min_uphill_grade_ = nh->declare_parameter("manager/terrain_launch_boost_min_uphill_grade", 0.10);
+    terrain_launch_boost_max_scale_ = nh->declare_parameter("manager/terrain_launch_boost_max_scale", 2.2);
+    terrain_launch_boost_low_speed_thresh_ = nh->declare_parameter("manager/terrain_launch_boost_low_speed_thresh", 0.25);
     init_innerPs_buf_.resize(3, max_init_piece_num_ - 1);
     init_piece_dur_buf_.resize(max_init_piece_num_);
     global_innerPts_buf_.resize(3, max_global_waypoint_num_ - 1);
@@ -55,6 +150,7 @@ namespace diff_planner
 
     a_star_.reset(new AStar);
     a_star_->initGridMap(grid_map_, Eigen::Vector3i(100, 100, 100));
+    a_star_->setTerrainStepLimits(max_step_up_height_, max_step_down_height_);
   }
 
   bool DiffPlannerManager::reboundReplan(
@@ -273,7 +369,11 @@ namespace diff_planner
             const Eigen::Vector3d d = knots[i + 1] - knots[i];
             const double len = d.norm();
             s1 += len;
-            seg_w[i] = std::max(1e-6, turn_time_k_dist_ * len);
+            const double terrain_speed_scale = computeUphillSpeedScale(knots[i], knots[i + 1]);
+            const double launch_boost_scale =
+                (i == 0) ? computeLaunchBoostScale(knots[i], knots[i + 1], start_vel_planar) : 1.0;
+            seg_w[i] = std::max(1e-6, turn_time_k_dist_ * len /
+                                           std::max(1e-3, terrain_speed_scale * launch_boost_scale));
           }
 
           double s2 = 0.0;
@@ -959,12 +1059,17 @@ namespace diff_planner
       {
         for (int i = 0; i < wp_used; ++i)
         {
-          double dist = (i == 0) ? (used_waypoints[0] - start_pos_planar).norm()
-                                 : (used_waypoints[i] - used_waypoints[i - 1]).norm();
+          const Eigen::Vector3d seg_from = (i == 0) ? start_pos_planar : used_waypoints[i - 1];
+          const Eigen::Vector3d seg_to = used_waypoints[i];
+          double dist = (seg_to - seg_from).norm();
+          const double terrain_speed_scale = computeUphillSpeedScale(seg_from, seg_to);
+          const double launch_boost_scale =
+              (i == 0) ? computeLaunchBoostScale(seg_from, seg_to, start_vel_planar) : 1.0;
+          const double seg_des_vel =
+              std::max(0.2, des_vel * terrain_speed_scale * launch_boost_scale);
 
           Eigen::Vector3d dir_pre, dir_next;
-          Eigen::Vector3d segment_vec = (i == 0) ? (used_waypoints[0] - start_pos_planar)
-                                                 : (used_waypoints[i] - used_waypoints[i - 1]);
+          Eigen::Vector3d segment_vec = seg_to - seg_from;
         
           double turn_time = 0.0;
           if (segment_vec.norm() > 1e-4)
@@ -985,7 +1090,7 @@ namespace diff_planner
             turn_time = delta_yaw / (pp_.max_vel_ / 0.5);
           }
 
-          time_vec(i) = dist / des_vel + turn_time;
+          time_vec(i) = dist / seg_des_vel + turn_time;
 
           if (std::isnan(time_vec(i)) || time_vec(i) < 0.1)
           {
@@ -1022,7 +1127,9 @@ namespace diff_planner
       globalMJO.reset(headState, tailState, 2);
 
       auto time_vec = global_time_vec_buf_.head(2);
-      const double des_vel = std::max(pp_.max_vel_ / 1.5, 0.2);
+      const double terrain_speed_scale = computeUphillSpeedScale(start_pos_planar, used_waypoints.front());
+      const double launch_boost_scale = computeLaunchBoostScale(start_pos_planar, used_waypoints.front(), start_vel_planar);
+      const double des_vel = std::max(pp_.max_vel_ / 1.5 * terrain_speed_scale * launch_boost_scale, 0.2);
       const double total_dist = (used_waypoints.front() - start_pos_planar).norm();
       const double total_t = std::max(0.2, total_dist / des_vel);
       time_vec(0) = std::max(0.1, total_t * 0.5);
@@ -1210,6 +1317,8 @@ namespace diff_planner
     const Eigen::Vector3d dir = diff / dist;
     Eigen::Vector3d normal(-dir(1), dir(0), 0.0);
     const double side_offset = grid_map_->getResolution() * 0.3;
+    bool has_prev_height = false;
+    double prev_height = 0.0;
 
     for (int i = 0; i <= steps; ++i)
     {
@@ -1224,10 +1333,22 @@ namespace diff_planner
 
       for (const auto &check_pt : check_pts)
       {
-        if (grid_map_->getElevation(check_pt(0), check_pt(1)) == -999.0)
+        const double z = queryTerrainHeight(check_pt(0), check_pt(1));
+        if (z == UNKNOWN_HEIGHT)
         {
           return false;
         }
+
+        if (has_prev_height)
+        {
+          const double dz = z - prev_height;
+          if (dz > max_step_up_height_ || dz < -max_step_down_height_)
+          {
+            return false;
+          }
+        }
+        prev_height = z;
+        has_prev_height = true;
 
         // getInflateOccupancy() returns occupancy flags/counts, not just 0/1.
         // Any non-zero value (including -1 virtual wall) is treated as blocked.

@@ -81,6 +81,8 @@ private:
 	std::priority_queue<GridNodePtr, std::vector<GridNodePtr>, NodeComparator> openSet_;
 
 	int rounds_{0};
+	double max_step_up_height_{0.15};
+	double max_step_down_height_{0.03};
 
 public:
 	typedef std::shared_ptr<AStar> Ptr;
@@ -89,6 +91,7 @@ public:
 	~AStar();
 
 	void initGridMap(GridMap::Ptr occ_map, const Eigen::Vector3i pool_size);
+	void setTerrainStepLimits(double max_step_up_height, double max_step_down_height);
 
 	ASTAR_RET AstarSearch(const double step_size, Eigen::Vector3d start_pt, Eigen::Vector3d end_pt);
 

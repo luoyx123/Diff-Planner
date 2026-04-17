@@ -5,6 +5,7 @@
 
 #include <geometry_msgs/msg/point.hpp>
 #include <opencv2/imgproc.hpp>
+#include <opencv2/highgui.hpp>
 
 namespace explore_manage {
 
@@ -31,6 +32,7 @@ void ExploreFSM::init(const rclcpp::Node::SharedPtr& node) {
 
   // ---- ROS interfaces ----
   map_topic_ = node_->declare_parameter("explore/map_topic", map_topic_);
+  slope_topic_ = node_->declare_parameter("explore/slope_topic", slope_topic_);
   odom_topic_ = node_->declare_parameter("explore/odom_topic", odom_topic_);
   traj_topic_ = node_->declare_parameter("explore/traj_topic", traj_topic_);
   goal_topic_ = node_->declare_parameter("explore/goal_topic", goal_topic_);
@@ -40,6 +42,13 @@ void ExploreFSM::init(const rclcpp::Node::SharedPtr& node) {
   invalid_goal_topic_ = node_->declare_parameter("explore/invalid_goal_topic", invalid_goal_topic_);
   known_grid_topic_ = node_->declare_parameter("explore/known_grid_topic", known_grid_topic_);
   unknown_grid_topic_ = node_->declare_parameter("explore/unknown_grid_topic", unknown_grid_topic_);
+  waiting_planner_topic_ = node_->declare_parameter("explore/waiting_planner_topic", waiting_planner_topic_);
+  got_planner_topic_ = node_->declare_parameter("explore/got_planner_topic", got_planner_topic_);
+  robot_need_recovery_topic_ =
+      node_->declare_parameter("explore/robot_need_recovery_topic", robot_need_recovery_topic_);
+  goal_reached_gate_topic_ =
+      node_->declare_parameter("explore/goal_reached_gate_topic", goal_reached_gate_topic_);
+  debug_values_topic_ = node_->declare_parameter("explore/debug_values_topic", debug_values_topic_);
 
   // ---- FSM control ----
   auto_start_ = node_->declare_parameter("explore/auto_start", true);
@@ -50,16 +59,22 @@ void ExploreFSM::init(const rclcpp::Node::SharedPtr& node) {
   blacklist_radius_m_ = node_->declare_parameter("explore/blacklist_radius_m", 0.5);
   goal_reach_radius_m_ = node_->declare_parameter("explore/goal_reach_radius_m", 0.6);
   planner_response_timeout_s_ = node_->declare_parameter("explore/planner_response_timeout_s", 2.0);
+  planner_response_start_time_tolerance_s_ =
+      node_->declare_parameter("explore/planner_response_start_time_tolerance_s", 0.1);
   goal_exec_timeout_s_ = node_->declare_parameter("explore/goal_exec_timeout_s", 20.0);
+  min_exec_time_before_goal_check_s_ =
+      node_->declare_parameter("explore/min_exec_time_before_goal_check_s", 0.8);
   min_goal_dist_m_ = node_->declare_parameter("explore/min_goal_dist_m", 0.8);
-  min_goal_clearance_m_ = node_->declare_parameter("explore/min_goal_clearance_m", 0.2);
-  approach_search_radius_m_ = node_->declare_parameter("explore/approach_search_radius_m", 1.5);
+  min_goal_clearance_m_ = node_->declare_parameter("explore/min_goal_clearance_m", 0.15);
+  max_goal_slope_deg_ = node_->declare_parameter("explore/max_goal_slope_deg", 12.0);
+  slope_grid_max_deg_ = node_->declare_parameter("explore/slope_grid_max_deg", 30.0);
+  approach_search_radius_m_ = node_->declare_parameter("explore/approach_search_radius_m", 2.0);
   stuck_timeout_s_ = node_->declare_parameter("explore/stuck_timeout_s", 4.0);
   progress_eps_m_ = node_->declare_parameter("explore/progress_eps_m", 0.25);
   max_goal_dist_m_ = node_->declare_parameter("explore/max_goal_dist_m", 5.0);
   no_frontier_cycles_thresh_ = node_->declare_parameter("explore/no_frontier_cycles_thresh", 3);
-  frontier_close_kernel_px_ = node_->declare_parameter("explore/frontier_close_kernel_px", 5);
-  frontier_open_kernel_px_ = node_->declare_parameter("explore/frontier_open_kernel_px", 3);
+  frontier_close_kernel_px_ = node_->declare_parameter("explore/frontier_close_kernel_px", 3);
+  frontier_open_kernel_px_ = node_->declare_parameter("explore/frontier_open_kernel_px", 1);
   blacklist_ttl_s_ = node_->declare_parameter("explore/blacklist_ttl_s", 25.0);
   planner_timeout_recovery_thresh_ =
       node_->declare_parameter("explore/planner_timeout_recovery_thresh", 4);
@@ -74,12 +89,17 @@ void ExploreFSM::init(const rclcpp::Node::SharedPtr& node) {
   show_status_text_ = node_->declare_parameter("explore/show_status_text", true);
   status_text_z_m_ = node_->declare_parameter("explore/status_text_z_m", 0.9);
   show_invalid_goal_markers_ = node_->declare_parameter("explore/show_invalid_goal_markers", true);
+  show_frontier_debug_cv_ = node_->declare_parameter("explore/show_frontier_debug_cv", false);
+  enable_debug_bool_publish_ = node_->declare_parameter("explore/enable_debug_bool_publish", true);
+
+  min_goal_dist_m_ = std::max(min_goal_dist_m_, goal_reach_radius_m_ + 0.25);
 
   // ---- Multi-objective scoring weights ----
   w_dist_ = node_->declare_parameter("explore/w_dist", 1.0);
   w_cluster_ = node_->declare_parameter("explore/w_cluster", 0.02);
   w_heading_ = node_->declare_parameter("explore/w_heading", 0.2);
   w_clearance_ = node_->declare_parameter("explore/w_clearance", 0.35);
+  w_slope_ = node_->declare_parameter("explore/w_slope", 0.6);
 
   // ---- Hard world-frame bounds for selected goals ----
   max_goal_x_ = node_->declare_parameter("explore/max_goal_x", 14.0);
@@ -87,6 +107,8 @@ void ExploreFSM::init(const rclcpp::Node::SharedPtr& node) {
 
   map_sub_ = node_->create_subscription<nav_msgs::msg::OccupancyGrid>(
       map_topic_, 1, std::bind(&ExploreFSM::mapCallback, this, std::placeholders::_1));
+  slope_sub_ = node_->create_subscription<nav_msgs::msg::OccupancyGrid>(
+      slope_topic_, 1, std::bind(&ExploreFSM::slopeCallback, this, std::placeholders::_1));
   odom_sub_ = node_->create_subscription<nav_msgs::msg::Odometry>(
       odom_topic_, 10, std::bind(&ExploreFSM::odomCallback, this, std::placeholders::_1));
   traj_sub_ = node_->create_subscription<traj_utils::msg::PolyTraj>(
@@ -99,6 +121,11 @@ void ExploreFSM::init(const rclcpp::Node::SharedPtr& node) {
   invalid_goal_pub_ = node_->create_publisher<visualization_msgs::msg::Marker>(invalid_goal_topic_, 10);
   known_grid_pub_ = node_->create_publisher<nav_msgs::msg::OccupancyGrid>(known_grid_topic_, 1);
   unknown_grid_pub_ = node_->create_publisher<nav_msgs::msg::OccupancyGrid>(unknown_grid_topic_, 1);
+  waiting_planner_pub_ = node_->create_publisher<std_msgs::msg::Bool>(waiting_planner_topic_, 10);
+  got_planner_pub_ = node_->create_publisher<std_msgs::msg::Bool>(got_planner_topic_, 10);
+  robot_need_recovery_pub_ = node_->create_publisher<std_msgs::msg::Bool>(robot_need_recovery_topic_, 10);
+  goal_reached_gate_pub_ = node_->create_publisher<std_msgs::msg::Bool>(goal_reached_gate_topic_, 10);
+  debug_values_pub_ = node_->create_publisher<std_msgs::msg::Float64MultiArray>(debug_values_topic_, 10);
 
   timer_ = node_->create_wall_timer(
       std::chrono::duration<double>(timer_period_sec_),
@@ -111,6 +138,10 @@ void ExploreFSM::mapCallback(const nav_msgs::msg::OccupancyGrid::SharedPtr msg) 
   latest_map_ = msg;
 }
 
+void ExploreFSM::slopeCallback(const nav_msgs::msg::OccupancyGrid::SharedPtr msg) {
+  latest_slope_map_ = msg;
+}
+
 void ExploreFSM::odomCallback(const nav_msgs::msg::Odometry::SharedPtr msg) {
   robot_pos_.x() = msg->pose.pose.position.x;
   robot_pos_.y() = msg->pose.pose.position.y;
@@ -121,12 +152,31 @@ void ExploreFSM::odomCallback(const nav_msgs::msg::Odometry::SharedPtr msg) {
   have_odom_ = true;
 }
 
-void ExploreFSM::trajCallback(const traj_utils::msg::PolyTraj::SharedPtr) {
+void ExploreFSM::trajCallback(const traj_utils::msg::PolyTraj::SharedPtr msg) {
   if (!current_goal_world_.has_value()) {
     return;
   }
+  const rclcpp::Time traj_start_time(msg->start_time);
+  last_traj_response_start_time_ = traj_start_time;
+
+  if (!waiting_planner_response_) {
+    return;
+  }
+
+  const double start_time_slack_s =
+      (goal_sent_time_ - traj_start_time).seconds();
+  if (start_time_slack_s > planner_response_start_time_tolerance_s_) {
+    RCLCPP_WARN_THROTTLE(
+        node_->get_logger(), *node_->get_clock(), 1000,
+        "[EXPLORE] Ignore stale planner trajectory: start_time is %.2fs older than current goal.",
+        start_time_slack_s);
+    status_text_ = "state=EXEC_TRAJ | ignore_stale_traj dt=" + std::to_string(start_time_slack_s);
+    return;
+  }
+
   got_planner_response_ = true;
   waiting_planner_response_ = false;
+  status_text_ = "state=EXEC_TRAJ | planner_ok dt=" + std::to_string(start_time_slack_s);
 }
 
 void ExploreFSM::timerCallback() {
@@ -148,6 +198,7 @@ void ExploreFSM::timerCallback() {
   cleanupBlacklist();
   publishStatusText();
   publishInvalidGoalMarkers();
+  publishDebugSignals(*latest_map_);
 
   // PLAN cycle: detect frontier -> run BFS distance field -> pick best goal -> publish.
   if (state_ == State::WAIT_DATA || state_ == State::PLAN_GOAL) {
@@ -258,15 +309,16 @@ void ExploreFSM::timerCallback() {
     }
 
     const double d_goal = (robot_pos_ - *current_goal_world_).norm();
-    if (d_goal < goal_reach_radius_m_) {
+    const double elapsed = (node_->now() - goal_sent_time_).seconds();
+    if (got_planner_response_ &&
+        elapsed > std::max(0.0, min_exec_time_before_goal_check_s_) &&
+        d_goal < goal_reach_radius_m_) {
       consecutive_planner_timeouts_ = 0;
       blacklist_reset_used_ = false;
       status_text_ = "state=EXEC_TRAJ | goal_reached";
       transition(State::PLAN_GOAL, "goal_reached");
       return;
     }
-
-    const double elapsed = (node_->now() - goal_sent_time_).seconds();
     if (got_planner_response_ && d_goal + progress_eps_m_ < best_goal_dist_m_) {
       best_goal_dist_m_ = d_goal;
       last_progress_time_ = node_->now();
@@ -301,10 +353,6 @@ void ExploreFSM::timerCallback() {
       current_goal_world_.reset();
       waiting_planner_response_ = false;
       got_planner_response_ = false;
-      if (robotNeedsRecovery(*latest_map_) &&
-          tryPublishRecoveryGoal(*latest_map_, "exec_timeout_recovery")) {
-        return;
-      }
       transition(State::PLAN_GOAL, "exec_timeout");
       return;
     }
@@ -320,10 +368,6 @@ void ExploreFSM::timerCallback() {
       current_goal_world_.reset();
       waiting_planner_response_ = false;
       got_planner_response_ = false;
-      if (robotNeedsRecovery(*latest_map_) &&
-          tryPublishRecoveryGoal(*latest_map_, "stuck_timeout_recovery")) {
-        return;
-      }
       transition(State::PLAN_GOAL, "stuck_timeout");
       return;
     }
@@ -439,6 +483,10 @@ bool ExploreFSM::extractFrontiers(const nav_msgs::msg::OccupancyGrid& map,
     FrontierCandidate f;
     f.frontier_cell = frontier_cell;
     f.goal_cell = best_goal;
+    f.min_x = min_x;
+    f.min_y = min_y;
+    f.max_x = max_x;
+    f.max_y = max_y;
     f.cluster_size = area;
     f.clearance_m = clearance_px.at<float>(best_goal.y, best_goal.x) * map.info.resolution;
     candidates.push_back(f);
@@ -547,6 +595,7 @@ bool ExploreFSM::computeClearanceField(const nav_msgs::msg::OccupancyGrid& map,
     }
   }
 
+  cv::Mat raw_free_mask = free_mask.clone();
   if (frontier_close_kernel_px_ > 1) {
     const int ksize = std::max(1, frontier_close_kernel_px_ | 1);
     cv::morphologyEx(
@@ -565,6 +614,32 @@ bool ExploreFSM::computeClearanceField(const nav_msgs::msg::OccupancyGrid& map,
              cv::getStructuringElement(cv::MORPH_RECT, cv::Size(3, 3)));
   cv::bitwise_and(free_mask, unknown_dilated, frontier_mask);
   cv::distanceTransform(free_mask, clearance_px, cv::DIST_L2, 3);
+
+  if (show_frontier_debug_cv_) {
+    static bool window_initialized = false;
+    static bool highgui_available = true;
+    if (highgui_available) {
+      try {
+        if (!window_initialized) {
+          cv::namedWindow("explore_raw_free_mask", cv::WINDOW_NORMAL);
+          cv::namedWindow("explore_processed_free_mask", cv::WINDOW_NORMAL);
+          cv::namedWindow("explore_frontier_mask", cv::WINDOW_NORMAL);
+          window_initialized = true;
+        }
+        cv::Mat raw_disp, proc_disp, frontier_disp;
+        cv::resize(raw_free_mask, raw_disp, cv::Size(), 4.0, 4.0, cv::INTER_NEAREST);
+        cv::resize(free_mask, proc_disp, cv::Size(), 4.0, 4.0, cv::INTER_NEAREST);
+        cv::resize(frontier_mask, frontier_disp, cv::Size(), 4.0, 4.0, cv::INTER_NEAREST);
+        cv::imshow("explore_raw_free_mask", raw_disp);
+        cv::imshow("explore_processed_free_mask", proc_disp);
+        cv::imshow("explore_frontier_mask", frontier_disp);
+        cv::waitKey(1);
+      } catch (const cv::Exception& e) {
+        highgui_available = false;
+        RCLCPP_WARN(node_->get_logger(), "Disable explore frontier debug OpenCV windows: %s", e.what());
+      }
+    }
+  }
   return true;
 }
 
@@ -573,6 +648,8 @@ bool ExploreFSM::selectGoal(const nav_msgs::msg::OccupancyGrid& map,
                             std::vector<FrontierCandidate>& candidates,
                             FrontierCandidate& best) {
   const double res = map.info.resolution;
+  const int w = static_cast<int>(map.info.width);
+  const int h = static_cast<int>(map.info.height);
   bool found = false;
   double best_score = -1e18;
   int filtered_out_of_bound = 0;
@@ -580,13 +657,84 @@ bool ExploreFSM::selectGoal(const nav_msgs::msg::OccupancyGrid& map,
   int filtered_blacklisted = 0;
   int filtered_too_close = 0;
   int filtered_too_far = 0;
+  int filtered_too_steep = 0;
   invalid_unreachable_world_.clear();
   invalid_out_of_bound_world_.clear();
   invalid_blacklisted_world_.clear();
   invalid_too_close_world_.clear();
   invalid_too_far_world_.clear();
+  invalid_too_steep_world_.clear();
+
+  const int search_radius =
+      std::max(2, static_cast<int>(std::ceil(approach_search_radius_m_ / std::max(1e-3, res))));
+  const int min_clearance_cells =
+      std::max(0, static_cast<int>(std::ceil(min_goal_clearance_m_ / std::max(1e-3, res))));
+
+  const auto refineReachableGoal = [&](FrontierCandidate& c) -> bool {
+    const int current_id = cellIndex(map, c.goal_cell.x, c.goal_cell.y);
+    if (current_id >= 0 && current_id < static_cast<int>(dist.size()) && dist[current_id] >= 0) {
+      return true;
+    }
+
+    cv::Point best_reachable = c.goal_cell;
+    double best_reachable_score = -1e18;
+    bool reachable_found = false;
+
+    for (int y = std::max(0, c.min_y - search_radius); y <= std::min(h - 1, c.max_y + search_radius); ++y) {
+      for (int x = std::max(0, c.min_x - search_radius); x <= std::min(w - 1, c.max_x + search_radius); ++x) {
+        if (!isFreeCell(map, x, y) || !isCellClear(map, x, y, min_clearance_cells)) {
+          continue;
+        }
+
+        const int id = cellIndex(map, x, y);
+        if (id < 0 || id >= static_cast<int>(dist.size()) || dist[id] < 0) {
+          continue;
+        }
+
+        const double dx = static_cast<double>(x - c.frontier_cell.x);
+        const double dy = static_cast<double>(y - c.frontier_cell.y);
+        const double dist2_frontier = dx * dx + dy * dy;
+        double slope_deg = -1.0;
+        if (querySlopeDeg(cellToWorld(map, cv::Point(x, y)), slope_deg) && slope_deg > max_goal_slope_deg_) {
+          continue;
+        }
+
+        double local_free_count = 0.0;
+        for (int ddy = -2; ddy <= 2; ++ddy) {
+          for (int ddx = -2; ddx <= 2; ++ddx) {
+            if (!isInside(map, x + ddx, y + ddy)) {
+              continue;
+            }
+            if (isFreeCell(map, x + ddx, y + ddy)) {
+              local_free_count += 1.0;
+            }
+          }
+        }
+
+        const double score = 0.8 * local_free_count - 0.35 * dist2_frontier - 0.03 * dist[id];
+        if (score > best_reachable_score) {
+          best_reachable_score = score;
+          best_reachable = cv::Point(x, y);
+          reachable_found = true;
+        }
+      }
+    }
+
+    if (!reachable_found) {
+      return false;
+    }
+
+    c.goal_cell = best_reachable;
+    return true;
+  };
 
   for (auto& c : candidates) {
+    if (!refineReachableGoal(c)) {
+      ++filtered_unreachable;
+      invalid_unreachable_world_.push_back(cellToWorld(map, c.goal_cell));
+      continue;
+    }
+
     const int id = cellIndex(map, c.goal_cell.x, c.goal_cell.y);
     const Eigen::Vector2d p = cellToWorld(map, c.goal_cell);
     if (id < 0 || id >= static_cast<int>(dist.size()) || dist[id] < 0) {
@@ -621,6 +769,18 @@ bool ExploreFSM::selectGoal(const nav_msgs::msg::OccupancyGrid& map,
       continue;
     }
 
+    double slope_deg = -1.0;
+    if (querySlopeDeg(p, slope_deg)) {
+      c.slope_deg = slope_deg;
+      if (slope_deg > max_goal_slope_deg_) {
+        ++filtered_too_steep;
+        invalid_too_steep_world_.push_back(p);
+        continue;
+      }
+    } else {
+      c.slope_deg = -1.0;
+    }
+
     // Score terms:
     // 1) prefer shorter BFS distance (1 / dist)
     // 2) prefer larger frontier cluster (likely reveals more unknown)
@@ -636,7 +796,8 @@ bool ExploreFSM::selectGoal(const nav_msgs::msg::OccupancyGrid& map,
     c.score = w_dist_ * (1.0 / c.dist_m) +
               w_cluster_ * c.cluster_size +
               w_heading_ * c.heading_align +
-              w_clearance_ * c.clearance_m;
+              w_clearance_ * c.clearance_m -
+              w_slope_ * std::max(0.0, c.slope_deg) / std::max(1.0, slope_grid_max_deg_);
 
     if (c.score > best_score) {
       best_score = c.score;
@@ -651,12 +812,13 @@ bool ExploreFSM::selectGoal(const nav_msgs::msg::OccupancyGrid& map,
                  filtered_out_of_bound, max_goal_x_, max_goal_y_);
   }
   last_invalid_summary_ =
-      "cand=" + std::to_string(candidates.size()) +
-      " unreachable=" + std::to_string(filtered_unreachable) +
-      " bound=" + std::to_string(filtered_out_of_bound) +
-      " blacklisted=" + std::to_string(filtered_blacklisted) +
-      " too_close=" + std::to_string(filtered_too_close) +
-      " too_far=" + std::to_string(filtered_too_far);
+      "cand=" + std::to_string(candidates.size()) +                       
+      " unreachable=" + std::to_string(filtered_unreachable) +            // 红色
+      " bound=" + std::to_string(filtered_out_of_bound) +                 // 橙色 
+      " blacklisted=" + std::to_string(filtered_blacklisted) +            // 紫色
+      " too_close=" + std::to_string(filtered_too_close) +                // 青色
+      " too_far=" + std::to_string(filtered_too_far) +                    // 蓝色
+      " steep=" + std::to_string(filtered_too_steep);                     // 绿色
 
   return found;
 }
@@ -728,6 +890,31 @@ bool ExploreFSM::isWithinGoalBounds(const Eigen::Vector2d& p) const {
          p.y() <= max_goal_y_ - goal_bound_margin_m_ &&
          p.x() >= goal_bound_margin_m_ &&
          p.y() >= goal_bound_margin_m_;
+}
+
+bool ExploreFSM::querySlopeDeg(const Eigen::Vector2d& p, double& slope_deg) const {
+  slope_deg = -1.0;
+  if (!latest_slope_map_) {
+    return false;
+  }
+
+  const cv::Point cell = worldToCell(*latest_slope_map_, p);
+  if (!isInside(*latest_slope_map_, cell.x, cell.y)) {
+    return false;
+  }
+
+  const int id = cellIndex(*latest_slope_map_, cell.x, cell.y);
+  if (id < 0 || id >= static_cast<int>(latest_slope_map_->data.size())) {
+    return false;
+  }
+
+  const int8_t value = latest_slope_map_->data[static_cast<size_t>(id)];
+  if (value < 0) {
+    return false;
+  }
+
+  slope_deg = static_cast<double>(value) * slope_grid_max_deg_ / 100.0;
+  return true;
 }
 
 bool ExploreFSM::robotNeedsRecovery(const nav_msgs::msg::OccupancyGrid& map) const {
@@ -807,6 +994,11 @@ bool ExploreFSM::tryPublishRecoveryGoal(const nav_msgs::msg::OccupancyGrid& map,
         continue;
       }
 
+      double slope_deg = -1.0;
+      if (querySlopeDeg(p, slope_deg) && slope_deg > max_goal_slope_deg_) {
+        continue;
+      }
+
       double local_clearance = 0.0;
       for (int dy = -2; dy <= 2; ++dy) {
         for (int dx = -2; dx <= 2; ++dx) {
@@ -822,7 +1014,9 @@ bool ExploreFSM::tryPublishRecoveryGoal(const nav_msgs::msg::OccupancyGrid& map,
       const Eigen::Vector2d v = p - robot_pos_;
       const double target_yaw = std::atan2(v.y(), v.x());
       const double heading = 0.5 * (1.0 + std::cos(normalizeAngle(target_yaw - robot_yaw_)));
-      const double score = 1.2 * local_clearance - 1.5 * d + 0.2 * heading;
+      const double slope_penalty =
+          (slope_deg > 0.0) ? (w_slope_ * slope_deg / std::max(1.0, slope_grid_max_deg_)) : 0.0;
+      const double score = 1.2 * local_clearance - 1.5 * d + 0.2 * heading - slope_penalty;
       if (score > best_score) {
         best_score = score;
         best_goal = p;
@@ -1001,6 +1195,7 @@ void ExploreFSM::publishInvalidGoalMarkers() {
   publish_list(2, "invalid_blacklist", invalid_blacklisted_world_, 0.7f, 0.1f, 1.0f);
   publish_list(3, "invalid_too_close", invalid_too_close_world_, 0.1f, 1.0f, 1.0f);
   publish_list(4, "invalid_too_far", invalid_too_far_world_, 0.2f, 0.6f, 1.0f);
+  publish_list(5, "invalid_too_steep", invalid_too_steep_world_, 0.3f, 1.0f, 0.3f);
 }
 
 void ExploreFSM::publishKnownUnknownGrids(const nav_msgs::msg::OccupancyGrid& map) {
@@ -1017,6 +1212,46 @@ void ExploreFSM::publishKnownUnknownGrids(const nav_msgs::msg::OccupancyGrid& ma
 
   known_grid_pub_->publish(known);
   unknown_grid_pub_->publish(unknown);
+}
+
+void ExploreFSM::publishDebugSignals(const nav_msgs::msg::OccupancyGrid& map) {
+  if (!enable_debug_bool_publish_) {
+    return;
+  }
+
+  const bool need_recovery = robotNeedsRecovery(map);
+  const bool goal_gate_open =
+      got_planner_response_ &&
+      ((node_->now() - goal_sent_time_).seconds() > std::max(0.0, min_exec_time_before_goal_check_s_));
+
+  std_msgs::msg::Bool waiting_msg;
+  waiting_msg.data = waiting_planner_response_;
+  waiting_planner_pub_->publish(waiting_msg);
+
+  std_msgs::msg::Bool got_msg;
+  got_msg.data = got_planner_response_;
+  got_planner_pub_->publish(got_msg);
+
+  std_msgs::msg::Bool recovery_msg;
+  recovery_msg.data = need_recovery;
+  robot_need_recovery_pub_->publish(recovery_msg);
+
+  std_msgs::msg::Bool gate_msg;
+  gate_msg.data = goal_gate_open;
+  goal_reached_gate_pub_->publish(gate_msg);
+
+  std_msgs::msg::Float64MultiArray dbg;
+  dbg.data = {
+      static_cast<double>(state_ == State::EXEC_TRAJ),
+      current_goal_world_.has_value() ? (robot_pos_ - *current_goal_world_).norm() : -1.0,
+      goal_reach_radius_m_,
+      min_goal_dist_m_,
+      waiting_planner_response_ ? 1.0 : 0.0,
+      got_planner_response_ ? 1.0 : 0.0,
+      need_recovery ? 1.0 : 0.0,
+      goal_gate_open ? 1.0 : 0.0,
+  };
+  debug_values_pub_->publish(dbg);
 }
 
 void ExploreFSM::transition(State next, const std::string& reason) {

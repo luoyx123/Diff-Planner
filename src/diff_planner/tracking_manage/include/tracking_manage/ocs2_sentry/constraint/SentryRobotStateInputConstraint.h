@@ -27,8 +27,8 @@ public:
       const ocs2::PreComputation &preComp) const override;
 
 private:
-  ocs2::scalar_t max_input_acceleration_ = 3.0;
+  ocs2::scalar_t max_input_acceleration_ = 10.0;
   ocs2::scalar_t max_input_angular_ = 2.0;
-  ocs2::scalar_t max_state_velocity_ = 3.0;
+  ocs2::scalar_t max_state_velocity_ = 5.0;
   ocs2::scalar_t max_input_angacc_ = 2000.0;
 };

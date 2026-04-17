@@ -32,9 +32,11 @@ void TrackingManager::init(const rclcpp::Node::SharedPtr &node) {
   ref_traj_vis_topic_ = node_->declare_parameter("tracking/ref_traj_vis_topic", std::string("tracking/ref_traj_vis"));
   opt_traj_vis_topic_ = node_->declare_parameter("tracking/opt_traj_vis_topic", std::string("tracking/opt_traj_vis"));
   reverse_debug_topic_ = node_->declare_parameter("tracking/reverse_debug_topic", std::string("/reverse_condition"));
+  recovery_cmd_topic_ = node_->declare_parameter("tracking/recovery_cmd_topic", std::string("/planning/recovery_cmd_vel"));
   viz_frame_id_ = node_->declare_parameter("tracking/viz_frame_id", std::string("world"));
   publish_reverse_debug_ = node_->declare_parameter("tracking/publish_reverse_debug", true);
   reverse_debug_window_sec_ = node_->declare_parameter("tracking/reverse_debug_window_sec", 0.6);
+  recovery_cmd_timeout_ = node_->declare_parameter("tracking/recovery_cmd_timeout", 0.3);
 
   odom_timeout_ = node_->declare_parameter("tracking/odom_timeout", 0.5);
   target_point_arrive_radius_ = node_->declare_parameter("target_point_arrive_radius", 0.15);
@@ -50,6 +52,8 @@ void TrackingManager::init(const rclcpp::Node::SharedPtr &node) {
       odom_topic_sim_, 50, std::bind(&TrackingManager::rcvOdomSim, this, std::placeholders::_1));
   odom_sub_real_ = node_->create_subscription<nav_msgs::msg::Odometry>(
       odom_topic_real_, 50, std::bind(&TrackingManager::rcvOdomReal, this, std::placeholders::_1));
+  recovery_cmd_sub_ = node_->create_subscription<geometry_msgs::msg::Twist>(
+      recovery_cmd_topic_, 20, std::bind(&TrackingManager::rcvRecoveryCmd, this, std::placeholders::_1));
 
   cmd_vel_pub_ = node_->create_publisher<geometry_msgs::msg::Twist>(cmd_topic_, 20);
   sentry_speed_pub_ = node_->create_publisher<std_msgs::msg::Float64MultiArray>(sentry_cmd_topic_, 20);
@@ -102,6 +106,9 @@ void TrackingManager::rcvOdomReal(const nav_msgs::msg::Odometry::ConstSharedPtr 
 }
 
 void TrackingManager::controlLoop() {
+  const bool recovery_override_active =
+      (node_->now() - last_recovery_cmd_time_).seconds() <= recovery_cmd_timeout_ &&
+      (std::abs(latest_recovery_cmd_.linear.x) > 1e-4 || std::abs(latest_recovery_cmd_.angular.z) > 1e-4);
   if (!has_odom_) {
     publishZero();
     return;
@@ -114,7 +121,11 @@ void TrackingManager::controlLoop() {
   }
 
   if (!local_planner_->hasGlobalTrajectory()) {
-    publishZero();
+    if (recovery_override_active) {
+      publishCmdVel(latest_recovery_cmd_.linear.x, latest_recovery_cmd_.angular.z);
+    } else {
+      publishZero();
+    }
     return;
   }
 
@@ -129,6 +140,11 @@ void TrackingManager::controlLoop() {
   publishTrackingVisualization();
   const double ref_speed_now = local_planner_->ref_speed.empty() ? 0.0 : local_planner_->ref_speed.front();
   publishReverseConditionDebug(ref_speed_now);
+
+  if (recovery_override_active) {
+    publishCmdVel(latest_recovery_cmd_.linear.x, latest_recovery_cmd_.angular.z);
+    return;
+  }
 
   const double target_dist = (local_planner_->targetPoint() - robot_pos_).norm();
   if (target_dist < target_point_arrive_radius_) {
@@ -159,6 +175,11 @@ void TrackingManager::controlLoop() {
   publishTrackingVisualization();
 
   local_planner_->clearGlobalTrajectoryFlag();
+}
+
+void TrackingManager::rcvRecoveryCmd(const geometry_msgs::msg::Twist::ConstSharedPtr &msg) {
+  latest_recovery_cmd_ = *msg;
+  last_recovery_cmd_time_ = node_->now();
 }
 
 void TrackingManager::publishCmdVel(double linear, double angular) {

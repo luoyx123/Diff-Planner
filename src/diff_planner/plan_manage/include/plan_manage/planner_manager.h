@@ -80,6 +80,17 @@ namespace diff_planner
     bool enable_relaxed_init_minco_{true};
     double relaxed_init_time_scale_{1.15};
     bool enable_frontend_time_debug_{false};
+    bool enable_terrain_speedup_{true};
+    double terrain_speedup_lookahead_{0.6};
+    double terrain_speedup_grade_cap_{0.35};
+    double terrain_speedup_gain_{1.2};
+    double terrain_speedup_max_scale_{1.8};
+    double max_step_up_height_{0.15};
+    double max_step_down_height_{0.03};
+    bool enable_terrain_launch_boost_{true};
+    double terrain_launch_boost_min_uphill_grade_{0.10};
+    double terrain_launch_boost_max_scale_{2.2};
+    double terrain_launch_boost_low_speed_thresh_{0.25};
 
     // Pre-allocated buffers for high-frequency replanning to avoid heap churn.
     Eigen::Matrix<double, 3, Eigen::Dynamic, Eigen::ColMajor, 3, 255> init_innerPs_buf_;
@@ -88,6 +99,12 @@ namespace diff_planner
     Eigen::Matrix<double, Eigen::Dynamic, 1, 0, 256, 1> global_time_vec_buf_;
 
     int continous_failures_count_{0};
+
+    double queryTerrainHeight(double x, double y) const;
+    double computeUphillSpeedScale(const Eigen::Vector3d &from, const Eigen::Vector3d &to) const;
+    double computeLaunchBoostScale(const Eigen::Vector3d &from,
+                                   const Eigen::Vector3d &to,
+                                   const Eigen::Vector3d &start_vel) const;
 
   public:
     typedef unique_ptr<DiffPlannerManager> Ptr;

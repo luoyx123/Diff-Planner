@@ -51,6 +51,20 @@ def generate_launch_description():
             "fsm/mondify_final_goal": True,
             "fsm/enable_stuck_detect": True,
             "fsm/enable_astar_debug_viz": False,
+            # Global-trajectory frontend mode:
+            # "straight_first" tries direct line first and switches to A* only after repeated plan failures.
+            # Alternatives: "straight_only", "astar_first", "astar_only".
+            "fsm/global_frontend_mode": "straight_first",
+            # If replan failures reach this threshold, the next global target initialization switches to A* frontend.
+            "fsm/global_frontend_astar_fallback_fail_count": 2,
+            # Downsample spacing (m) for A* path before feeding waypoints to global MINCO.
+            "fsm/global_frontend_astar_sample_dist": 0.8,
+            # Recovery override: after repeated planning failures in/near inflation, briefly command reverse.
+            "fsm/enable_reverse_escape": True,
+            "fsm/reverse_escape_fail_threshold": 2,
+            "fsm/reverse_escape_linear_vel": -0.35,
+            "fsm/reverse_escape_duration_s": 0.8,
+            "fsm/reverse_escape_near_radius": 0.35,
             "fsm/enable_external_replan_trigger": True,
             "fsm/external_replan_min_interval": 0.2,
             "fsm/external_replan_topic": "/tracking/replan",
@@ -125,6 +139,28 @@ def generate_launch_description():
             "manager/enable_relaxed_init_minco": True,
             "manager/relaxed_init_time_scale": 1.15,
             "manager/enable_frontend_time_debug": False,
+            # Terrain-aware frontend timing:
+            # shorten uphill segment duration so the generated trajectory carries more momentum.
+            "manager/enable_terrain_speedup": True,
+            # Look-ahead distance (m) used when querying terrain grade for a segment.
+            "manager/terrain_speedup_lookahead": 0.6,
+            # Cap on uphill grade used by the frontend speed-up logic to avoid over-amplifying steep ramps.
+            "manager/terrain_speedup_grade_cap": 0.35,
+            # Gain from uphill grade to desired speed scale in frontend time allocation.
+            "manager/terrain_speedup_gain": 1.2,
+            # Maximum frontend uphill speed-up multiplier.
+            "manager/terrain_speedup_max_scale": 1.8,
+            # Traversable terrain height jump limits (m): allow modest step-up, strongly restrict step-down.
+            "manager/max_step_up_height": 0.15,
+            "manager/max_step_down_height": 0.02,
+            # Extra boost for the first segment when the robot starts nearly from rest and faces an uphill ramp.
+            "manager/enable_terrain_launch_boost": True,
+            # Minimum uphill grade that can trigger launch boost near start.
+            "manager/terrain_launch_boost_min_uphill_grade": 0.08,
+            # Maximum additional multiplier used only for the first uphill segment.
+            "manager/terrain_launch_boost_max_scale": 2.4,
+            # Launch boost is only enabled when planar start speed is below this threshold (m/s).
+            "manager/terrain_launch_boost_low_speed_thresh": 0.30,
             "optimization/constraint_points_perPiece": 5,
             "optimization/weight_obstacle": 10000.0,
             "optimization/weight_obstacle_soft": 5000.0,
@@ -153,6 +189,17 @@ def generate_launch_description():
             "optimization/swarm_violation_cap": 1.0,
             "optimization/dynamic_violation_cap": 4.0,
             "optimization/yaw_rate_violation_cap": 4.0,
+            # Terrain-aware dynamic feasibility:
+            # relax local velocity upper bound on uphill segments so optimization does not cancel frontend speed-up.
+            "optimization/enable_terrain_vel_boost": True,
+            # Look-ahead distance (m) to estimate local uphill direction during optimization.
+            "optimization/terrain_vel_boost_lookahead": 0.6,
+            # Cap on uphill grade used by optimizer-side speed boost.
+            "optimization/terrain_vel_boost_grade_cap": 0.35,
+            # Gain from uphill grade to local velocity-limit scale in trajectory optimization.
+            "optimization/terrain_vel_boost_gain": 1.2,
+            # Maximum optimizer-side uphill velocity multiplier.
+            "optimization/terrain_vel_boost_max_scale": 1.8,
             "optimization/record_opt": True,
         }],
     )

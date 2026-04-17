@@ -51,7 +51,7 @@ void SentryRobotInterface::setupOptimalControlProblem(const std::string &task_fi
     problem_.costPtr->add("powercost", std::make_unique<SentryRobotPowerCost>(p(0, 0), node_));
   }
 
-  ocs2::RelaxedBarrierPenalty::Config barrier_penalty_cfg(0.1, 0.05);
+  ocs2::RelaxedBarrierPenalty::Config barrier_penalty_cfg(0.18, 0.01);
   auto state_input_soft_constraint = std::make_unique<ocs2::StateInputSoftConstraint>(
       std::make_unique<SentryStateInputConstraint>(),
       std::make_unique<ocs2::RelaxedBarrierPenalty>(barrier_penalty_cfg));

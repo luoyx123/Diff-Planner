@@ -35,6 +35,12 @@ void AStar::initGridMap(GridMap::Ptr occ_map, const Eigen::Vector3i pool_size)
     grid_map_ = occ_map;
 }
 
+void AStar::setTerrainStepLimits(double max_step_up_height, double max_step_down_height)
+{
+    max_step_up_height_ = std::max(0.0, max_step_up_height);
+    max_step_down_height_ = std::max(0.0, max_step_down_height);
+}
+
 double AStar::getDiagHeu(GridNodePtr node1, GridNodePtr node2)
 {
     double dx = abs(node1->index(0) - node2->index(0));
@@ -276,12 +282,11 @@ ASTAR_RET AStar::AstarSearch(const double step_size, Vector3d start_pt, Vector3d
                 
                 double current_z = grid_map_->getElevation(current_pos(0), current_pos(1));
                 double neighbor_z = grid_map_->getElevation(neighbor_pos(0), neighbor_pos(1));
-                
-                // 如果两点都在已建图区域，计算高程差
-                if (current_z != -999.0 && neighbor_z != -999.0) {
-                    // 假设底盘最大越障高度为 15cm
-                    if (std::abs(neighbor_z - current_z) > 0.15) {
-                        continue; // 物理拒止！台阶过高或悬崖太深，直接视为此路不通
+
+                if (current_z != UNKNOWN_HEIGHT && neighbor_z != UNKNOWN_HEIGHT) {
+                    const double dz_height = neighbor_z - current_z;
+                    if (dz_height > max_step_up_height_ || dz_height < -max_step_down_height_) {
+                        continue; // 物理拒止：上台阶过高或下台阶/下坎过深
                     }
                 }
 

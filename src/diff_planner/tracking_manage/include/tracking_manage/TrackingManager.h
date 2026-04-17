@@ -42,6 +42,7 @@ private:
   rclcpp::Subscription<traj_utils::msg::PolyTraj>::SharedPtr traj_sub_;
   rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_sub_sim_;
   rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_sub_real_;
+  rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr recovery_cmd_sub_;
 
   rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr cmd_vel_pub_;
   rclcpp::Publisher<std_msgs::msg::Float64MultiArray>::SharedPtr sentry_speed_pub_;
@@ -59,10 +60,12 @@ private:
   std::string ref_traj_vis_topic_;
   std::string opt_traj_vis_topic_;
   std::string reverse_debug_topic_;
+  std::string recovery_cmd_topic_;
   std::string viz_frame_id_;
 
   bool publish_reverse_debug_{true};
   double reverse_debug_window_sec_{0.6};
+  double recovery_cmd_timeout_{0.3};
 
   struct DebugSample {
     double t;
@@ -71,6 +74,8 @@ private:
     Eigen::Vector2d pos;
   };
   std::deque<DebugSample> reverse_debug_samples_;
+  geometry_msgs::msg::Twist latest_recovery_cmd_;
+  rclcpp::Time last_recovery_cmd_time_{0, 0, RCL_ROS_TIME};
 
   bool has_odom_{false};
   rclcpp::Time last_odom_time_{0, 0, RCL_ROS_TIME};
@@ -82,4 +87,6 @@ private:
   double robot_yaw_{0.0};
   double robot_speed_{0.0};
   double robot_w_{0.0};
+
+  void rcvRecoveryCmd(const geometry_msgs::msg::Twist::ConstSharedPtr &msg);
 };

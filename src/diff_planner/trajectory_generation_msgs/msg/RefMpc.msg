@@ -1,0 +1,10 @@
+float32 ref_x
+float32 ref_y
+float32 ref_v 
+float32 ref_phi
+float32 ref_theta
+float32 ref_yaw_w
+float32 phi_0
+float32 ref_phi_0
+int32 speed_direction
+float32 dis

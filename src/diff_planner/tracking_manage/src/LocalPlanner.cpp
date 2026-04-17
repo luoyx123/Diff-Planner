@@ -10,7 +10,7 @@ void LocalPlanner::init(const rclcpp::Node::SharedPtr &node) {
   node_ = node;
 
   // Keep key parameter names aligned with the legacy tracking package.
-  planning_horizon = node_->declare_parameter("planning_horizon", 10);
+  planning_horizon = node_->declare_parameter("planning_horizon", 20);
   dt = node_->declare_parameter("dt", 0.1);
   node_->declare_parameter("local_v_max", 6.0);
   node_->declare_parameter("local_a_max", 6.0);
@@ -30,6 +30,8 @@ void LocalPlanner::init(const rclcpp::Node::SharedPtr &node) {
 
   mpc_interface_.init(task_file_, node_);
   buffer_primal_solution_ptr_ = std::make_unique<ocs2::PrimalSolution>();
+  reference_state_pub_ =
+      node_->create_publisher<trajectory_generation_msgs::msg::RefMpc>("/ref_state", 10);
   rebuildMpcSolver();
 }
 
@@ -314,6 +316,21 @@ int LocalPlanner::solveNMPC(const ocs2::vector_t &state) {
   ocs2::scalar_array_t desired_time_trajectory(static_cast<size_t>(planning_horizon));
   ocs2::vector_array_t desired_state_trajectory(static_cast<size_t>(planning_horizon));
   ocs2::vector_array_t desired_input_trajectory(static_cast<size_t>(planning_horizon));
+
+  if (reference_state_pub_) {
+    trajectory_generation_msgs::msg::RefMpc ref_mpc_msg;
+    ref_mpc_msg.ref_x = static_cast<float>(ref_trajectory.front()(0));
+    ref_mpc_msg.ref_y = static_cast<float>(ref_trajectory.front()(1));
+    ref_mpc_msg.ref_v = static_cast<float>(ref_speed.front());
+    ref_mpc_msg.ref_phi = static_cast<float>(ref_phi.front());
+    ref_mpc_msg.ref_theta = static_cast<float>(ref_phi.front());
+    ref_mpc_msg.ref_yaw_w = static_cast<float>(ref_w.front());
+    ref_mpc_msg.speed_direction = static_cast<int32_t>(speed_direction_);
+    ref_mpc_msg.dis = static_cast<float>(ref2real_dis_);
+    ref_mpc_msg.phi_0 = static_cast<float>(phi_0_);
+    ref_mpc_msg.ref_phi_0 = static_cast<float>(ref_phi_0_);
+    reference_state_pub_->publish(ref_mpc_msg);
+  }
 
   for (int i = 0; i < planning_horizon; ++i) {
     ocs2::vector_t reference_state(state_dim);

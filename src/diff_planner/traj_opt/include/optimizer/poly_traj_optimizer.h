@@ -114,6 +114,11 @@ namespace diff_planner
     double swarm_violation_cap_;                                    // cap for swarm ellipsoid violation (m^2)
     double dynamic_violation_cap_;                                  // cap for vel/acc/jerk violation term
     double yaw_rate_violation_cap_;                                 // cap for yaw-rate violation term
+    bool enable_terrain_vel_boost_;                                 // allow higher speed limit on uphill terrain
+    double terrain_vel_boost_lookahead_;                            // look-ahead distance for slope query
+    double terrain_vel_boost_grade_cap_;                            // clamp uphill grade used for speed boost
+    double terrain_vel_boost_gain_;                                 // scale from uphill grade to extra speed
+    double terrain_vel_boost_max_scale_;                            // upper bound of terrain speed boost
 
     struct PenaltyDiagStats
     {
@@ -251,6 +256,7 @@ namespace diff_planner
                         double &costp);
 
     bool feasibilityGradCostV(const Eigen::Vector3d &v,
+                              const Eigen::Vector3d &p,
                               Eigen::Vector3d &gradv,
                               double &costv);
 
@@ -276,6 +282,10 @@ namespace diff_planner
                                       const int n,
                                       Eigen::MatrixXd &gdp,
                                       double &var);
+
+    double queryTerrainHeight(double x, double y) const;
+    double terrainVelocityLimitAtPosition(const Eigen::Vector3d &p,
+                                          const Eigen::Vector3d &v) const;
 
   public:
     typedef unique_ptr<PolyTrajOptimizer> Ptr;

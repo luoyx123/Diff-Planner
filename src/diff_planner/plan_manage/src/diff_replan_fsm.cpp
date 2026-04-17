@@ -27,6 +27,16 @@ namespace diff_planner
     mondify_final_goal_ = nh->declare_parameter("fsm/mondify_final_goal", true);
     enable_stuck_detect_ = nh->declare_parameter("fsm/enable_stuck_detect", true);
     enable_astar_debug_viz_ = nh->declare_parameter("fsm/enable_astar_debug_viz", false);
+    global_frontend_mode_ = nh->declare_parameter("fsm/global_frontend_mode", std::string("straight_first"));
+    global_frontend_astar_fallback_fail_count_ =
+        nh->declare_parameter("fsm/global_frontend_astar_fallback_fail_count", 2);
+    global_frontend_astar_sample_dist_ =
+        nh->declare_parameter("fsm/global_frontend_astar_sample_dist", 0.8);
+    enable_reverse_escape_ = nh->declare_parameter("fsm/enable_reverse_escape", true);
+    reverse_escape_fail_threshold_ = nh->declare_parameter("fsm/reverse_escape_fail_threshold", 2);
+    reverse_escape_linear_vel_ = nh->declare_parameter("fsm/reverse_escape_linear_vel", -0.35);
+    reverse_escape_duration_s_ = nh->declare_parameter("fsm/reverse_escape_duration_s", 0.8);
+    reverse_escape_near_radius_ = nh->declare_parameter("fsm/reverse_escape_near_radius", 0.35);
     enable_external_replan_trigger_ = nh->declare_parameter("fsm/enable_external_replan_trigger", true);
     external_replan_min_interval_ = nh->declare_parameter("fsm/external_replan_min_interval", 0.2);
     const std::string external_replan_topic = nh->declare_parameter("fsm/external_replan_topic", std::string("/tracking/replan"));
@@ -87,6 +97,12 @@ namespace diff_planner
     data_disp_pub_ = nh->create_publisher<traj_utils::msg::DataDisp>("planning/data_display", 100);
     heartbeat_pub_ = nh->create_publisher<std_msgs::msg::Empty>("planning/heartbeat", 10);
     ground_height_pub_ = nh->create_publisher<std_msgs::msg::Float64>("/ground_height_measurement", 10);
+    recovery_cmd_pub_ = nh->create_publisher<geometry_msgs::msg::Twist>("/planning/recovery_cmd_vel", 10);
+    robot_in_inflation_pub_ = nh->create_publisher<std_msgs::msg::Bool>("/planning/debug/robot_in_inflation", 10);
+    robot_near_inflation_pub_ = nh->create_publisher<std_msgs::msg::Bool>("/planning/debug/robot_near_inflation", 10);
+    reverse_escape_active_pub_ = nh->create_publisher<std_msgs::msg::Bool>("/planning/debug/reverse_escape_active", 10);
+    replan_fail_high_pub_ = nh->create_publisher<std_msgs::msg::Bool>("/planning/debug/replan_fail_high", 10);
+    planning_debug_values_pub_ = nh->create_publisher<std_msgs::msg::Float64MultiArray>("/planning/debug/values", 10);
 
     if (target_type_ == TARGET_TYPE::MANUAL_TARGET)
     {
@@ -117,6 +133,8 @@ namespace diff_planner
     exec_timer_->cancel(); // To avoid blockage
     std_msgs::msg::Empty heartbeat_msg;
     heartbeat_pub_->publish(heartbeat_msg);
+    publishPlanningDebugSignals();
+    handleReverseEscape();
 
     if (pending_replan_transition_)
     {
@@ -403,6 +421,222 @@ namespace diff_planner
     }
   }
 
+  bool DiffReplanFSM::isRobotInInflation() const
+  {
+    return planner_manager_ && planner_manager_->grid_map_ &&
+           planner_manager_->grid_map_->getInflateOccupancy(odom_pos_) != 0;
+  }
+
+  bool DiffReplanFSM::isRobotNearInflation() const
+  {
+    if (!planner_manager_ || !planner_manager_->grid_map_)
+    {
+      return false;
+    }
+    const double r = std::max(planner_manager_->grid_map_->getResolution() * 2.0, reverse_escape_near_radius_);
+    constexpr int kSamples = 8;
+    for (int i = 0; i < kSamples; ++i)
+    {
+      const double ang = 2.0 * M_PI * static_cast<double>(i) / static_cast<double>(kSamples);
+      Eigen::Vector3d q = odom_pos_;
+      q.x() += r * std::cos(ang);
+      q.y() += r * std::sin(ang);
+      if (planner_manager_->grid_map_->getInflateOccupancy(q) != 0)
+      {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void DiffReplanFSM::publishPlanningDebugSignals()
+  {
+    const bool in_inflation = isRobotInInflation();
+    const bool near_inflation = isRobotNearInflation();
+    const bool fail_high = replan_fail_count_ >= std::max(1, reverse_escape_fail_threshold_);
+
+    std_msgs::msg::Bool bmsg;
+    bmsg.data = in_inflation;
+    robot_in_inflation_pub_->publish(bmsg);
+    bmsg.data = near_inflation;
+    robot_near_inflation_pub_->publish(bmsg);
+    bmsg.data = reverse_escape_active_;
+    reverse_escape_active_pub_->publish(bmsg);
+    bmsg.data = fail_high;
+    replan_fail_high_pub_->publish(bmsg);
+
+    std_msgs::msg::Float64MultiArray dbg;
+    dbg.data = {
+        static_cast<double>(in_inflation),
+        static_cast<double>(near_inflation),
+        static_cast<double>(reverse_escape_active_),
+        static_cast<double>(fail_high),
+        static_cast<double>(replan_fail_count_),
+        odom_vel_.norm(),
+        reverse_escape_until_ - node_->now().seconds(),
+    };
+    planning_debug_values_pub_->publish(dbg);
+  }
+
+  void DiffReplanFSM::handleReverseEscape()
+  {
+    if (!enable_reverse_escape_)
+    {
+      reverse_escape_active_ = false;
+      return;
+    }
+
+    const bool in_inflation = isRobotInInflation();
+    const bool near_inflation = isRobotNearInflation();
+    const double now_sec = node_->now().seconds();
+    if (!reverse_escape_active_ &&
+        replan_fail_count_ >= std::max(1, reverse_escape_fail_threshold_) &&
+        (in_inflation || near_inflation))
+    {
+      reverse_escape_active_ = true;
+      reverse_escape_until_ = now_sec + std::max(0.1, reverse_escape_duration_s_);
+      RCLCPP_WARN(node_->get_logger(),
+                  "Activate reverse escape: in_inflation=%d near_inflation=%d replan_fail_count=%d",
+                  static_cast<int>(in_inflation), static_cast<int>(near_inflation), replan_fail_count_);
+    }
+
+    if (!reverse_escape_active_)
+    {
+      return;
+    }
+
+    geometry_msgs::msg::Twist cmd;
+    if (now_sec <= reverse_escape_until_)
+    {
+      cmd.linear.x = reverse_escape_linear_vel_;
+      cmd.angular.z = 0.0;
+      recovery_cmd_pub_->publish(cmd);
+      return;
+    }
+
+    reverse_escape_active_ = false;
+    recovery_cmd_pub_->publish(cmd);
+  }
+
+  bool DiffReplanFSM::findNearbyFreePlanningStart(const Eigen::Vector3d &raw_start,
+                                                  const Eigen::Vector3d &goal,
+                                                  Eigen::Vector3d &adjusted_start) const
+  {
+    adjusted_start = raw_start;
+    if (!planner_manager_ || !planner_manager_->grid_map_)
+    {
+      return false;
+    }
+    if (planner_manager_->grid_map_->getInflateOccupancy(raw_start) == 0)
+    {
+      return false;
+    }
+
+    const double res = std::max(0.05, planner_manager_->grid_map_->getResolution());
+    Eigen::Vector3d dir = goal - raw_start;
+    dir.z() = 0.0;
+    if (dir.norm() < 1e-3)
+    {
+      dir = Eigen::Vector3d::UnitX();
+    }
+    else
+    {
+      dir.normalize();
+    }
+
+    double best_score = -1e18;
+    bool found = false;
+    for (double r = res; r <= 1.2; r += res)
+    {
+      for (int k = 0; k < 24; ++k)
+      {
+        const double ang = (2.0 * M_PI * static_cast<double>(k)) / 24.0;
+        Eigen::Vector3d q = raw_start;
+        q.x() += r * std::cos(ang);
+        q.y() += r * std::sin(ang);
+        q.z() = 0.0;
+        if (planner_manager_->grid_map_->getInflateOccupancy(q) != 0)
+        {
+          continue;
+        }
+
+        const Eigen::Vector3d delta = q - raw_start;
+        const double score = -delta.head<2>().norm() + 0.4 * delta.normalized().dot(dir);
+        if (!found || score > best_score)
+        {
+          best_score = score;
+          adjusted_start = q;
+          found = true;
+        }
+      }
+      if (found)
+      {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  bool DiffReplanFSM::planNextWaypointStraightInit(const Eigen::Vector3d &start_pt,
+                                                   const Eigen::Vector3d &start_vel,
+                                                   const Eigen::Vector3d &next_wp)
+  {
+    std::vector<Eigen::Vector3d> one_pt_wps;
+    one_pt_wps.push_back(next_wp);
+    return planner_manager_->planGlobalTrajWaypoints(
+        start_pt, start_vel, Eigen::Vector3d::Zero(),
+        one_pt_wps, Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero());
+  }
+
+  bool DiffReplanFSM::planNextWaypointAstarInit(const Eigen::Vector3d &start_pt,
+                                                const Eigen::Vector3d &start_vel,
+                                                const Eigen::Vector3d &next_wp)
+  {
+    const double step_size = planner_manager_->grid_map_->getResolution();
+    const int astar_ret = planner_manager_->a_star_->AstarSearch(step_size, start_pt, next_wp);
+    if (astar_ret != ASTAR_RET::SUCCESS)
+    {
+      return false;
+    }
+
+    const std::vector<Eigen::Vector3d> astar_path = planner_manager_->a_star_->getPath();
+    if (astar_path.empty())
+    {
+      return false;
+    }
+
+    if (enable_astar_debug_viz_)
+    {
+      std::vector<std::vector<Eigen::Vector3d>> a_star_vis_paths;
+      a_star_vis_paths.push_back(astar_path);
+      visualization_->displayAStarList(a_star_vis_paths, 500, Eigen::Vector4d(0.10, 0.90, 0.10, 1.0), 0.06);
+    }
+
+    std::vector<Eigen::Vector3d> waypoints;
+    waypoints.reserve(astar_path.size());
+    Eigen::Vector3d last_added_pt = start_pt;
+    const double sample_dist = std::max(planner_manager_->grid_map_->getResolution() * 2.0,
+                                        global_frontend_astar_sample_dist_);
+    for (size_t i = 0; i < astar_path.size(); ++i)
+    {
+      const bool is_last = (i + 1 == astar_path.size());
+      if (is_last || (astar_path[i] - last_added_pt).norm() >= sample_dist)
+      {
+        waypoints.push_back(astar_path[i]);
+        last_added_pt = astar_path[i];
+      }
+    }
+
+    if (waypoints.empty() || (waypoints.back() - next_wp).norm() > 1e-3)
+    {
+      waypoints.push_back(next_wp);
+    }
+
+    return planner_manager_->planGlobalTrajWaypoints(
+        start_pt, start_vel, Eigen::Vector3d::Zero(),
+        waypoints, Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero());
+  }
+
   void DiffReplanFSM::changeFSMExecState(FSM_EXEC_STATE new_state, string pos_call)
   {
 
@@ -621,6 +855,15 @@ namespace diff_planner
     start_pt_(2) = 0.0;
     start_vel_(2) = 0.0;
     start_acc_(2) = 0.0;
+    Eigen::Vector3d adjusted_start = start_pt_;
+    if (findNearbyFreePlanningStart(start_pt_, final_goal_, adjusted_start))
+    {
+      start_pt_ = adjusted_start;
+      start_vel_.setZero();
+      RCLCPP_WARN(node_->get_logger(),
+                  "Planning start adjusted out of inflated area for global replan: (%.2f, %.2f) -> (%.2f, %.2f)",
+                  odom_pos_.x(), odom_pos_.y(), start_pt_.x(), start_pt_.y());
+    }
 
     bool flag_random_poly_init;
     if (timesOfConsecutiveStateCalls().first == 1)
@@ -648,6 +891,16 @@ namespace diff_planner
     start_pt_(2) = 0.0;
     start_vel_(2) = 0.0;
     start_acc_(2) = 0.0;
+    Eigen::Vector3d adjusted_start = start_pt_;
+    const Eigen::Vector3d recovery_goal = have_target_ ? final_goal_ : local_target_pt_;
+    if (findNearbyFreePlanningStart(start_pt_, recovery_goal, adjusted_start))
+    {
+      start_pt_ = adjusted_start;
+      start_vel_.setZero();
+      RCLCPP_WARN(node_->get_logger(),
+                  "Planning start adjusted out of inflated area for local replan: (%.2f, %.2f) -> (%.2f, %.2f)",
+                  odom_pos_.x(), odom_pos_.y(), start_pt_.x(), start_pt_.y());
+    }
 
     bool success = callReboundReplan(false, false);
 
@@ -672,79 +925,65 @@ namespace diff_planner
     return true;
   }
 
-    bool DiffReplanFSM::planNextWaypoint(const Eigen::Vector3d next_wp, bool flag_2replan)
+  bool DiffReplanFSM::planNextWaypoint(const Eigen::Vector3d next_wp, bool flag_2replan)
   {
-    RCLCPP_INFO(node_->get_logger(), "[DEBUG] planNextWaypoint Start");
     bool success = false;
     Eigen::Vector3d planar_wp = next_wp;
     planar_wp(2) = 0.0;
-    Eigen::Vector3d odom_pos_planar = odom_pos_;
-    Eigen::Vector3d odom_vel_planar = odom_vel_;
-    odom_pos_planar(2) = 0.0;
-    odom_vel_planar(2) = 0.0;
-
-    // =======================================================
-    // [架构升级 1]：A* 领航，找出拓扑安全的 2D 走廊骨架
-    // =======================================================
-    double step_size = planner_manager_->grid_map_->getResolution(); 
-    
-    RCLCPP_INFO(node_->get_logger(), "[DEBUG] Starting A* search");
-    int astar_ret = planner_manager_->a_star_->AstarSearch(step_size, odom_pos_planar, planar_wp);
-    RCLCPP_INFO(node_->get_logger(), "[DEBUG] A* Search finished. ret=%d", astar_ret);
-    
-    if (astar_ret != ASTAR_RET::SUCCESS) 
+    Eigen::Vector3d start_pt = odom_pos_;
+    Eigen::Vector3d start_vel = odom_vel_;
+    start_pt(2) = 0.0;
+    start_vel(2) = 0.0;
+    Eigen::Vector3d adjusted_start = start_pt;
+    if (findNearbyFreePlanningStart(start_pt, planar_wp, adjusted_start))
     {
-        RCLCPP_ERROR(node_->get_logger(), "A* Front-end failed! Target is unreachable or inside an obstacle.");
-        return false; 
+      start_pt = adjusted_start;
+      start_vel.setZero();
+      RCLCPP_WARN(node_->get_logger(),
+                  "Global frontend start adjusted out of inflated area: (%.2f, %.2f) -> (%.2f, %.2f)",
+                  odom_pos_.x(), odom_pos_.y(), start_pt.x(), start_pt.y());
     }
 
-    std::vector<Eigen::Vector3d> astar_path = planner_manager_->a_star_->getPath();
-    RCLCPP_INFO(node_->get_logger(), "[DEBUG] A* returned %zu points", astar_path.size());
+    const std::string mode = global_frontend_mode_;
+    const bool allow_astar_fallback =
+        replan_fail_count_ >= std::max(0, global_frontend_astar_fallback_fail_count_);
 
-    if (enable_astar_debug_viz_)
+    if (mode == "straight_only")
     {
-      // Display raw A* path for diagnosis.
-      std::vector<std::vector<Eigen::Vector3d>> a_star_vis_paths;
-      a_star_vis_paths.push_back(astar_path);
-      visualization_->displayAStarList(a_star_vis_paths, 500, Eigen::Vector4d(0.10, 0.90, 0.10, 1.0), 0.06);
+      success = planNextWaypointStraightInit(start_pt, start_vel, planar_wp);
+    }
+    else if (mode == "astar_only")
+    {
+      success = planNextWaypointAstarInit(start_pt, start_vel, planar_wp);
+    }
+    else if (mode == "astar_first")
+    {
+      success = planNextWaypointAstarInit(start_pt, start_vel, planar_wp);
+      if (!success)
+      {
+        RCLCPP_WARN(node_->get_logger(), "A* frontend failed, fallback to straight-line init once.");
+        success = planNextWaypointStraightInit(start_pt, start_vel, planar_wp);
+      }
+    }
+    else
+    {
+      success = planNextWaypointStraightInit(start_pt, start_vel, planar_wp);
+      if (!success || allow_astar_fallback)
+      {
+        if (!success)
+        {
+          RCLCPP_WARN(node_->get_logger(), "Straight-line global init failed, fallback to A* frontend.");
+        }
+        else
+        {
+          RCLCPP_WARN(node_->get_logger(),
+                      "Replan failure count=%d reached threshold=%d, switch this global init to A* frontend.",
+                      replan_fail_count_, global_frontend_astar_fallback_fail_count_);
+        }
+        success = planNextWaypointAstarInit(start_pt, start_vel, planar_wp);
+      }
     }
 
-    // Use raw A* path directly (no pruning).
-    std::vector<Eigen::Vector3d> waypoints = astar_path;
-    if (waypoints.empty())
-    {
-      RCLCPP_ERROR(node_->get_logger(), "planGlobalTrajWaypoints got empty waypoints from A*.");
-      return false;
-    }
-    // =======================================================
-    // [架构升级 2]：关键航点降采样 (Waypoint Extraction)
-    // 绝对不能把 A* 的几百个点全塞给 MinJerk，必须降采样。
-    // =======================================================
-    // double sample_dist = 0.8; 
-    // Eigen::Vector3d last_added_pt = odom_pos_planar;
-
-    // if (astar_path.size() > 2)
-    // {
-    //     for (size_t i = 1; i < astar_path.size() - 1; ++i) 
-    //     {
-    //         if ((astar_path[i] - last_added_pt).norm() > sample_dist) 
-    //         {
-    //             waypoints.push_back(astar_path[i]);
-    //             last_added_pt = astar_path[i];
-    //         }
-    //     }
-    // }
-    // waypoints.push_back(planar_wp);
-    // RCLCPP_INFO(node_->get_logger(), "[DEBUG] waypoints size after downsample: %zu", waypoints.size());
-    
-
-    // =======================================================
-    // [架构升级 3]：将带有避障拓扑的 waypoints 喂给全局规划器
-    // =======================================================
-    RCLCPP_INFO(node_->get_logger(), "[DEBUG] Calling planGlobalTrajWaypoints");
-    success = planner_manager_->planGlobalTrajWaypoints(
-        odom_pos_planar, odom_vel_planar, Eigen::Vector3d::Zero(),
-        waypoints, Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero());
     RCLCPP_INFO(node_->get_logger(), "[DEBUG] Return from planGlobalTrajWaypoints: %d", success);
 
     // visualization_->displayGoalPoint(next_wp, Eigen::Vector4d(0, 0.5, 0.5, 1), 0.3, 0);

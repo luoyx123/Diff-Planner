@@ -3,6 +3,7 @@
 #include <optimizer/poly_traj_utils.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <traj_utils/msg/poly_traj.hpp>
+#include <trajectory_generation_msgs/msg/ref_mpc.hpp>
 
 #include <ocs2_core/reference/TargetTrajectories.h>
 #include <ocs2_mpc/SystemObservation.h>
@@ -71,6 +72,7 @@ private:
 private:
   rclcpp::Node::SharedPtr node_;
   rclcpp::Logger logger_{rclcpp::get_logger("LocalPlanner")};
+  rclcpp::Publisher<trajectory_generation_msgs::msg::RefMpc>::SharedPtr reference_state_pub_;
 
   std::shared_ptr<poly_traj::Trajectory> traj_;
   double traj_total_duration_{0.0};
