@@ -1,0 +1,120 @@
+; Multiple_Shooting SQP settings
+sqp
+{
+  nThreads                              3
+  dt                                    0.1
+  sqpIteration                          10
+  inequalityConstraintMu                0.1
+  inequalityConstraintDelta             0.2
+  useFeedbackPolicy                     true
+  projectStateInputEqualityConstraints  true
+  printSolverStatistics                 false
+  printSolverStatus                     false
+  printLinesearch                       false
+  useFeedbackPolicy                     true
+  integratorType                        RK2
+  threadPriority                        50
+}
+
+; DDP settings
+ddp
+{
+  algorithm                       SLQ
+
+  nThreads                        1
+  threadPriority                  50
+
+  maxNumIterations                1
+  minRelCost                      1e-1
+  constraintTolerance             5e-3
+
+  displayInfo                     false
+  displayShortSummary             false
+  checkNumericalStability         false
+  debugPrintRollout               false
+
+  AbsTolODE                       1e-5
+  RelTolODE                       1e-3
+  maxNumStepsPerSecond            10000
+  timeStep                        0.015
+  backwardPassIntegratorType      ODE45
+
+  constraintPenaltyInitialValue   20.0
+  constraintPenaltyIncreaseRate   2.0
+
+  preComputeRiccatiTerms          true
+
+  useFeedbackPolicy               false
+
+  strategy                        LINE_SEARCH
+  lineSearch
+  {
+    minStepLength                 1e-2
+    maxStepLength                 1.0
+    hessianCorrectionStrategy     DIAGONAL_SHIFT
+    hessianCorrectionMultiple     1e-5
+  }
+}
+
+; Rollout settings
+rollout
+{
+  AbsTolODE                       1e-5
+  RelTolODE                       1e-3
+  timeStep                        0.02
+  maxNumStepsPerSecond            10000
+  checkNumericalStability         true
+}
+
+mpc
+{
+  timeHorizon                     2.0  ; [s]
+  solutionTimeWindow              2.0   ; maximum [s]
+  coldStart                       false
+
+  debugPrint                      false
+
+  mpcDesiredFrequency             100
+  mrtDesiredFrequency             400
+}
+
+initialState
+{
+     (0,0)  5.0     ; x
+     (1,0)  8.0     ; y
+     (2,0)  0.0     ; v
+     (3,0)  0.0     ; phi
+     (4,0)  0.01    ; w
+}
+
+  ; standard state weight matrix
+Q
+{
+    (0,0)   80.0    ; x
+    (1,1)   80.0    ; y
+    (2,2)   0.0     ; v
+    (3,3)   60.0    ; yaw
+    (4,4)   0.01    ; w
+}
+
+  ; control weight matrix
+R
+{
+    (0,0)   0.1     ; a
+    (1,1)   0.0     ; beta
+}
+
+Q_final
+{
+    (0,0)   80.0    ; x
+    (1,1)   80.0    ; y
+    (2,2)   0.0     ; v
+    (3,3)   100.0   ; yaw
+    (4,4)   0.1     ; w
+  }
+
+  p
+  {
+    (0,0)  0.001
+    (1,1)  1.00
+}

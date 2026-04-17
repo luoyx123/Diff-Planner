@@ -640,13 +640,11 @@ namespace diff_planner
 
   bool DiffReplanFSM::planFromLocalTraj(const int trial_times /*=1*/)
   {
-
-    LocalTrajData *info = &planner_manager_->traj_.local_traj;
-    double t_cur = node_->now().seconds() - info->start_time;
-
-    start_pt_ = info->traj.getPos(t_cur);
-    start_vel_ = info->traj.getVel(t_cur);
-    start_acc_ = info->traj.getAcc(t_cur);
+    // Always restart from current odometry to avoid drifting start point when
+    // tracking lags behind planned trajectory.
+    start_pt_ = odom_pos_;
+    start_vel_ = odom_vel_;
+    start_acc_.setZero();
     start_pt_(2) = 0.0;
     start_vel_(2) = 0.0;
     start_acc_(2) = 0.0;

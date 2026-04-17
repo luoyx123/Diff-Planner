@@ -74,8 +74,8 @@ def generate_launch_description():
             "grid_map/map_size_x": LaunchConfiguration("map_size_x_"),
             "grid_map/map_size_y": LaunchConfiguration("map_size_y_"),
             "grid_map/map_size_z": LaunchConfiguration("map_size_z_"),
-            "grid_map/local_update_range_x": 10.0, # 5.5
-            "grid_map/local_update_range_y": 15.0, # 5.5
+            "grid_map/local_update_range_x": 5.5, # 5.5
+            "grid_map/local_update_range_y": 5.5, # 5.5
             "grid_map/local_update_range_z": 2.0, # 2.0
             "grid_map/obstacles_inflation": 0.3,
             "grid_map/local_map_margin": 10,
@@ -109,6 +109,7 @@ def generate_launch_description():
             "grid_map/max_ray_length": 4.5,
             "grid_map/visualization_truncate_height": 1.9,
             "grid_map/show_occ_time": False,
+            "grid_map/publish_occupancy_grid_2d": True,
             "grid_map/enable_cv_windows": True,
             "grid_map/global_height_use_percentile": True,
             "grid_map/global_height_percentile": 0.8,

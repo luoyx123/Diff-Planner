@@ -1,0 +1,5 @@
+float64 max_speed
+float64 average_speed
+float64 displacement
+float64 max_ref_speed
+float64 average_ref_speed

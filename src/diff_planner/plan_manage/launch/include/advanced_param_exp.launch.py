@@ -100,6 +100,7 @@ def generate_launch_description():
             "grid_map/max_ray_length": 4.5,
             "grid_map/visualization_truncate_height": 1.9,
             "grid_map/show_occ_time": False,
+            "grid_map/publish_occupancy_grid_2d": True,
             "grid_map/enable_cv_windows": False,
             "grid_map/use_global_elevation_for_query": True,
             "grid_map/pose_type": 2,

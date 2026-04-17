@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>tracking_manage</name>
+  <version>0.0.0</version>
+  <description>Trajectory tracking manager migrated from trajectory_tracking logic</description>
+  <maintainer email="iszhouxin@zju.edu.cn">iszhouxin</maintainer>
+  <license>TODO</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>rclcpp</depend>
+  <depend>ament_index_cpp</depend>
+  <depend>std_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>visualization_msgs</depend>
+  <depend>trajectory_generation_msgs</depend>
+  <depend>traj_utils</depend>
+  <depend>traj_opt</depend>
+  <depend>ocs2_core</depend>
+  <depend>ocs2_ddp</depend>
+  <depend>ocs2_mpc</depend>
+  <depend>ocs2_oc</depend>
+  <depend>ocs2_sqp</depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

@@ -6,13 +6,16 @@
 #include <cv_bridge/cv_bridge.h>
 #include <geometry_msgs/msg/pose_stamped.hpp>
 #include <iostream>
+#include <cstdint>
 #include <random>
 #include <nav_msgs/msg/odometry.hpp>
+#include <nav_msgs/msg/occupancy_grid.hpp>
 #include <queue>
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/image.hpp>
 #include <sensor_msgs/msg/point_cloud2.hpp>
 #include <tuple>
+#include <unordered_map>
 #include <visualization_msgs/msg/marker.hpp>
 
 #include <pcl/point_cloud.h>
@@ -81,11 +84,13 @@ struct MappingParameters
   /* visualization and computation time display */
   bool show_occ_time_;
   bool enable_cv_windows_;
+  bool publish_occupancy_grid_2d_;
 
   /* global elevation from full cloud */
   bool global_height_use_percentile_;
   double global_height_percentile_;
   bool use_global_elevation_for_query_;
+
 };
 
 // intermediate mapping data for fusion
@@ -201,6 +206,8 @@ private:
 
   void publishMap();
   void publishMapInflate();
+  void publishOccupancyGrid2D();
+  void publishGlobalOccupancyGrid2D();
   void showElevationMap();
   void showGlobalElevationMap();
   void showOccupancyMap();
@@ -240,6 +247,9 @@ private:
   void testIndexingCost();
   bool checkDepthOdomNeedupdate();
   void initMapBoundary();
+  int8_t computeLocalOccupancyState2D(int x, int y);
+  void updateGlobalOccupancyGrid2D();
+  static int64_t makeGlobalOccupancyKey(int x, int y);
 
   // typedef message_filters::sync_policies::ExactTime<sensor_msgs::Image,
   // nav_msgs::Odometry> SyncPolicyImageOdom; typedef
@@ -266,6 +276,8 @@ private:
 
     rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr indep_odom_sub_, extrinsic_sub_;
     rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr map_pub_, map_inf_pub_;
+    rclcpp::Publisher<nav_msgs::msg::OccupancyGrid>::SharedPtr occ_grid_pub_;
+    rclcpp::Publisher<nav_msgs::msg::OccupancyGrid>::SharedPtr global_occ_grid_pub_;
     rclcpp::TimerBase::SharedPtr occ_timer_, vis_timer_, fading_timer_;
 
   //
@@ -275,6 +287,11 @@ private:
 
   std::shared_ptr<tf2_ros::Buffer> tf_buffer_;
   std::shared_ptr<tf2_ros::TransformListener> tf_listener_;
+
+  std::unordered_map<int64_t, int8_t> global_occ_grid_2d_;
+  bool global_occ_bounds_initialized_{false};
+  Eigen::Vector2i global_occ_lowbound2i_{Eigen::Vector2i::Zero()};
+  Eigen::Vector2i global_occ_upbound2i_{Eigen::Vector2i::Zero()};
 };
 
 /* ============================== definition of inline function

@@ -116,6 +116,7 @@
         <param name="grid_map/max_ray_length" value="4.5"/>
         <param name="grid_map/visualization_truncate_height" value="1.9"/>
         <param name="grid_map/show_occ_time" value="false"/>
+        <param name="grid_map/publish_occupancy_grid_2d" value="true"/>
         <param name="grid_map/use_global_elevation_for_query" value="true"/>
         <param name="grid_map/pose_type" value="2"/>
         <param name="grid_map/frame_id" value="world"/>

@@ -98,10 +98,17 @@ bool AStar::ConvertToIndexAndAdjustStartEndPoints(Vector3d start_pt, Vector3d en
     int occ;
     if (checkOccupancy(Index2Coord(start_idx)))
     {
-        // ROS_WARN("Start point is insdide an obstacle.");
+        // If start is inside inflated occupancy, move it toward the goal until
+        // it leaves inflated cells. Moving away from goal can create large loops.
+        int guard = 0;
         do
         {
-            start_pt = (start_pt - end_pt).normalized() * step_size_ + start_pt;
+            const Eigen::Vector3d dir = (end_pt - start_pt);
+            if (dir.squaredNorm() < 1e-8)
+            {
+                return false;
+            }
+            start_pt = dir.normalized() * step_size_ + start_pt;
             // cout << "start_pt=" << start_pt.transpose() << endl;
             if (!Coord2Index(start_pt, start_idx))
             {
@@ -114,15 +121,27 @@ bool AStar::ConvertToIndexAndAdjustStartEndPoints(Vector3d start_pt, Vector3d en
                 RCLCPP_WARN(rclcpp::get_logger("AStar"), "[Astar] Start point outside the map region.");
                 return false;
             }
+            guard++;
+            if (guard > 200)
+            {
+                RCLCPP_WARN(rclcpp::get_logger("AStar"), "[Astar] Failed to adjust start point out of inflated occupancy.");
+                return false;
+            }
         } while (occ);
     }
 
     if (checkOccupancy(Index2Coord(end_idx)))
     {
-        // ROS_WARN("End point is insdide an obstacle.");
+        // Same logic for end point: move it toward start to avoid unnecessary detours.
+        int guard = 0;
         do
         {
-            end_pt = (end_pt - start_pt).normalized() * step_size_ + end_pt;
+            const Eigen::Vector3d dir = (start_pt - end_pt);
+            if (dir.squaredNorm() < 1e-8)
+            {
+                return false;
+            }
+            end_pt = dir.normalized() * step_size_ + end_pt;
             // cout << "end_pt=" << end_pt.transpose() << endl;
             if (!Coord2Index(end_pt, end_idx))
             {
@@ -133,6 +152,12 @@ bool AStar::ConvertToIndexAndAdjustStartEndPoints(Vector3d start_pt, Vector3d en
             if (occ == -1)
             {
                 RCLCPP_WARN(rclcpp::get_logger("AStar"), "[Astar] End point outside the map region.");
+                return false;
+            }
+            guard++;
+            if (guard > 200)
+            {
+                RCLCPP_WARN(rclcpp::get_logger("AStar"), "[Astar] Failed to adjust end point out of inflated occupancy.");
                 return false;
             }
         } while (checkOccupancy(Index2Coord(end_idx)));

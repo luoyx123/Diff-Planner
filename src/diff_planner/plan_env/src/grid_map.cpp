@@ -60,6 +60,7 @@ void GridMap::initMap(const rclcpp::Node::SharedPtr &nh)
 
   mp_.show_occ_time_ = node_->declare_parameter("grid_map/show_occ_time", false);
   mp_.enable_cv_windows_ = node_->declare_parameter("grid_map/enable_cv_windows", false);
+  mp_.publish_occupancy_grid_2d_ = node_->declare_parameter("grid_map/publish_occupancy_grid_2d", false);
   mp_.global_height_use_percentile_ = node_->declare_parameter("grid_map/global_height_use_percentile", true);
   mp_.global_height_percentile_ = node_->declare_parameter("grid_map/global_height_percentile", 0.8);
   mp_.global_height_percentile_ = std::clamp(mp_.global_height_percentile_, 0.0, 1.0);
@@ -169,6 +170,8 @@ void GridMap::initMap(const rclcpp::Node::SharedPtr &nh)
 
   map_pub_ = node_->create_publisher<sensor_msgs::msg::PointCloud2>("grid_map/occupancy", 10);
   map_inf_pub_ = node_->create_publisher<sensor_msgs::msg::PointCloud2>("grid_map/occupancy_inflate", 10);
+  occ_grid_pub_ = node_->create_publisher<nav_msgs::msg::OccupancyGrid>("grid_map/occupancy2d", 10);
+  global_occ_grid_pub_ = node_->create_publisher<nav_msgs::msg::OccupancyGrid>("grid_map/occupancy2d_global", 10);
 
   md_.occ_need_update_ = false;
   md_.has_first_depth_ = false;
@@ -235,6 +238,8 @@ void GridMap::visCallback()
   rclcpp::Time t0 = node_->now();
   publishMapInflate();
   publishMap();
+  publishOccupancyGrid2D();
+  publishGlobalOccupancyGrid2D();
   if (mp_.enable_cv_windows_)
   {
     showElevationMap();
@@ -716,8 +721,14 @@ void GridMap::showOccupancyMap()
         const int inf_buf_id = globalIdx2InfBufIdx(idx);
         const double log_odds = md_.occupancy_buffer_[buf_id];
 
-        if (log_odds > mp_.clamp_min_log_ + 1e-6)
+        // 查询全局高度图判断是否已知
+        double elevation = mp_.use_global_elevation_for_query_
+                        ? md_.global_elevation_buffer_[globalIdx2BufIdx2D(Eigen::Vector2i(x, y))]
+                        : md_.elevation_buffer_[globalIdx2BufIdx2D(Eigen::Vector2i(x, y))];
+        if (elevation != UNKNOWN_HEIGHT)
+        {
           has_known = true;
+        }
 
         if (md_.occupancy_buffer_inflate_[inf_buf_id] > 0)
         {
@@ -766,6 +777,159 @@ void GridMap::showOccupancyMap()
     highgui_available = false;
     RCLCPP_WARN(node_->get_logger(), "Disable occupancy OpenCV window: %s", e.what());
   }
+}
+
+void GridMap::publishOccupancyGrid2D()
+{
+  if (!mp_.publish_occupancy_grid_2d_)
+    return;
+
+  if (!occ_grid_pub_ || occ_grid_pub_->get_subscription_count() <= 0)
+    return;
+
+  const int width = md_.ringbuffer_upbound3i_(0) - md_.ringbuffer_lowbound3i_(0) + 1;
+  const int height = md_.ringbuffer_upbound3i_(1) - md_.ringbuffer_lowbound3i_(1) + 1;
+  if (width <= 0 || height <= 0)
+    return;
+
+  nav_msgs::msg::OccupancyGrid grid;
+  grid.header.stamp = node_->now();
+  grid.header.frame_id = mp_.frame_id_;
+  grid.info.resolution = static_cast<float>(mp_.resolution_);
+  grid.info.width = static_cast<uint32_t>(width);
+  grid.info.height = static_cast<uint32_t>(height);
+  grid.info.origin.position.x = md_.ringbuffer_lowbound3d_(0);
+  grid.info.origin.position.y = md_.ringbuffer_lowbound3d_(1);
+  grid.info.origin.position.z = 0.0;
+  grid.info.origin.orientation.w = 1.0;
+  grid.data.assign(static_cast<size_t>(width * height), -1);
+
+  for (int y = md_.ringbuffer_lowbound3i_(1); y <= md_.ringbuffer_upbound3i_(1); ++y)
+  {
+    const int row = y - md_.ringbuffer_lowbound3i_(1);
+    for (int x = md_.ringbuffer_lowbound3i_(0); x <= md_.ringbuffer_upbound3i_(0); ++x)
+    {
+      const int col = x - md_.ringbuffer_lowbound3i_(0);
+      const int data_id = row * width + col;
+      grid.data[data_id] = computeLocalOccupancyState2D(x, y);
+    }
+  }
+
+  occ_grid_pub_->publish(grid);
+}
+
+int8_t GridMap::computeLocalOccupancyState2D(int x, int y)
+{
+  bool has_occ = false;
+  bool has_known = false;
+
+  const double elevation = mp_.use_global_elevation_for_query_
+                               ? md_.global_elevation_buffer_[globalIdx2BufIdx2D(Eigen::Vector2i(x, y))]
+                               : md_.elevation_buffer_[globalIdx2BufIdx2D(Eigen::Vector2i(x, y))];
+  if (elevation != UNKNOWN_HEIGHT)
+  {
+    has_known = true;
+  }
+
+  for (int z = md_.ringbuffer_lowbound3i_(2); z <= md_.ringbuffer_upbound3i_(2); ++z)
+  {
+    const int inf_buf_id = globalIdx2InfBufIdx(Eigen::Vector3i(x, y, z));
+    if (md_.occupancy_buffer_inflate_[inf_buf_id] > 0)
+    {
+      has_occ = true;
+      has_known = true;
+      break;
+    }
+  }
+
+  if (has_occ)
+    return 100;
+  if (has_known)
+    return 0;
+  return -1;
+}
+
+int64_t GridMap::makeGlobalOccupancyKey(int x, int y)
+{
+  return (static_cast<int64_t>(x) << 32) ^ static_cast<uint32_t>(y);
+}
+
+void GridMap::updateGlobalOccupancyGrid2D()
+{
+  for (int y = md_.ringbuffer_lowbound3i_(1); y <= md_.ringbuffer_upbound3i_(1); ++y)
+  {
+    for (int x = md_.ringbuffer_lowbound3i_(0); x <= md_.ringbuffer_upbound3i_(0); ++x)
+    {
+      const int8_t state = computeLocalOccupancyState2D(x, y);
+      if (state < 0)
+      {
+        continue;
+      }
+
+      global_occ_grid_2d_[makeGlobalOccupancyKey(x, y)] = state;
+      if (!global_occ_bounds_initialized_)
+      {
+        global_occ_lowbound2i_ = Eigen::Vector2i(x, y);
+        global_occ_upbound2i_ = Eigen::Vector2i(x, y);
+        global_occ_bounds_initialized_ = true;
+      }
+      else
+      {
+        global_occ_lowbound2i_(0) = std::min(global_occ_lowbound2i_(0), x);
+        global_occ_lowbound2i_(1) = std::min(global_occ_lowbound2i_(1), y);
+        global_occ_upbound2i_(0) = std::max(global_occ_upbound2i_(0), x);
+        global_occ_upbound2i_(1) = std::max(global_occ_upbound2i_(1), y);
+      }
+    }
+  }
+}
+
+void GridMap::publishGlobalOccupancyGrid2D()
+{
+  if (!mp_.publish_occupancy_grid_2d_)
+    return;
+
+  updateGlobalOccupancyGrid2D();
+
+  if (!global_occ_grid_pub_ || global_occ_grid_pub_->get_subscription_count() <= 0)
+    return;
+
+  if (!global_occ_bounds_initialized_)
+    return;
+
+  const int width = global_occ_upbound2i_(0) - global_occ_lowbound2i_(0) + 1;
+  const int height = global_occ_upbound2i_(1) - global_occ_lowbound2i_(1) + 1;
+  if (width <= 0 || height <= 0)
+    return;
+
+  nav_msgs::msg::OccupancyGrid grid;
+  grid.header.stamp = node_->now();
+  grid.header.frame_id = mp_.frame_id_;
+  grid.info.resolution = static_cast<float>(mp_.resolution_);
+  grid.info.width = static_cast<uint32_t>(width);
+  grid.info.height = static_cast<uint32_t>(height);
+  grid.info.origin.position.x = static_cast<double>(global_occ_lowbound2i_(0)) * mp_.resolution_;
+  grid.info.origin.position.y = static_cast<double>(global_occ_lowbound2i_(1)) * mp_.resolution_;
+  grid.info.origin.position.z = 0.0;
+  grid.info.origin.orientation.w = 1.0;
+  grid.data.assign(static_cast<size_t>(width * height), -1);
+
+  for (const auto& [key, state] : global_occ_grid_2d_)
+  {
+    const int x = static_cast<int>(key >> 32);
+    const int y = static_cast<int>(key & 0xffffffffu);
+    if (x < global_occ_lowbound2i_(0) || x > global_occ_upbound2i_(0) ||
+        y < global_occ_lowbound2i_(1) || y > global_occ_upbound2i_(1))
+    {
+      continue;
+    }
+
+    const int row = y - global_occ_lowbound2i_(1);
+    const int col = x - global_occ_lowbound2i_(0);
+    grid.data[static_cast<size_t>(row * width + col)] = state;
+  }
+
+  global_occ_grid_pub_->publish(grid);
 }
 
 // ======================= 地面点回调：构建高程 =======================
