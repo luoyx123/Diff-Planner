@@ -20,6 +20,7 @@ find_package(plan_env REQUIRED)
 find_package(path_searching REQUIRED)
 find_package(traj_opt REQUIRED)
 find_package(traj_utils REQUIRED)
+find_package(trajectory_generation_msgs REQUIRED)
 
 include_directories(
   include
@@ -47,6 +48,7 @@ ament_target_dependencies(diff_planner_node
   path_searching
   traj_opt
   traj_utils
+  trajectory_generation_msgs
 )
 target_link_libraries(diff_planner_node ${PCL_LIBRARIES})
 target_link_libraries(diff_planner_node ${traj_utils_LIBRARIES})
@@ -87,6 +89,7 @@ ament_export_dependencies(
   path_searching
   traj_opt
   traj_utils
+  trajectory_generation_msgs
   Eigen3
   PCL
 )
@@ -101,4 +104,3 @@ install(DIRECTORY
 ament_package()
 # add_executable(monitor_node src/monitor_node.cpp)
 # target_link_libraries(monitor_node ${catkin_LIBRARIES})
-

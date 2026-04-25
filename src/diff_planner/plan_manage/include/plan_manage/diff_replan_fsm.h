@@ -21,6 +21,7 @@
 #include <traj_utils/planning_visualization.h>
 #include <traj_utils/msg/poly_traj.hpp>
 #include <traj_utils/msg/minco_traj.hpp>
+#include <trajectory_generation_msgs/msg/trajectory_poly.hpp>
 
 using std::vector;
 
@@ -96,6 +97,7 @@ namespace diff_planner
     double escape_cmd_kp_yaw_{1.5};
     double escape_cmd_max_w_{1.2};
     bool enable_external_replan_trigger_;
+    std::string tracking_trajectory_topic_{"/global_trajectory"};
     double external_replan_min_interval_;
     double last_external_replan_time_{-1e9};
 
@@ -124,6 +126,7 @@ namespace diff_planner
     rclcpp::Subscription<std_msgs::msg::Empty>::SharedPtr mandatory_stop_sub_;
     rclcpp::Subscription<std_msgs::msg::Empty>::SharedPtr external_replan_sub_;
     rclcpp::Publisher<traj_utils::msg::PolyTraj>::SharedPtr poly_traj_pub_;
+    rclcpp::Publisher<trajectory_generation_msgs::msg::TrajectoryPoly>::SharedPtr tracking_poly_traj_pub_;
     rclcpp::Publisher<traj_utils::msg::DataDisp>::SharedPtr data_disp_pub_;
     rclcpp::Publisher<traj_utils::msg::MINCOTraj>::SharedPtr broadcast_ploytraj_pub_;
     rclcpp::Publisher<std_msgs::msg::Empty>::SharedPtr heartbeat_pub_;
@@ -178,6 +181,8 @@ namespace diff_planner
     void triggerCallback(const geometry_msgs::msg::PoseStamped::SharedPtr msg);
     void RecvBroadcastMINCOTrajCallback(const traj_utils::msg::MINCOTraj::ConstSharedPtr &msg);
     void polyTraj2ROSMsg(traj_utils::msg::PolyTraj &poly_msg, traj_utils::msg::MINCOTraj &MINCO_msg);
+    trajectory_generation_msgs::msg::TrajectoryPoly polyTraj2TrackingROSMsg() const;
+    void publishTrajectoryMsgs();
 
     /* ground height measurement */
     bool measureGroundHeight(double &height);

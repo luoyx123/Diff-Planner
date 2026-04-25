@@ -44,6 +44,8 @@ namespace diff_planner
     enable_external_replan_trigger_ = nh->declare_parameter("fsm/enable_external_replan_trigger", true);
     external_replan_min_interval_ = nh->declare_parameter("fsm/external_replan_min_interval", 0.2);
     const std::string external_replan_topic = nh->declare_parameter("fsm/external_replan_topic", std::string("/tracking/replan"));
+    tracking_trajectory_topic_ =
+        nh->declare_parameter("fsm/tracking_trajectory_topic", std::string("/global_trajectory"));
 
     waypoint_num_ = nh->declare_parameter("fsm/waypoint_num", -1);
     constexpr int kMaxWaypoints = 50;
@@ -98,6 +100,8 @@ namespace diff_planner
       "planning/broadcast_traj_recv", 100, std::bind(&DiffReplanFSM::RecvBroadcastMINCOTrajCallback, this, std::placeholders::_1));
 
     poly_traj_pub_ = nh->create_publisher<traj_utils::msg::PolyTraj>("planning/trajectory", 10);
+    tracking_poly_traj_pub_ =
+        nh->create_publisher<trajectory_generation_msgs::msg::TrajectoryPoly>(tracking_trajectory_topic_, 10);
     data_disp_pub_ = nh->create_publisher<traj_utils::msg::DataDisp>("planning/data_display", 100);
     heartbeat_pub_ = nh->create_publisher<std_msgs::msg::Empty>("planning/heartbeat", 10);
     ground_height_pub_ = nh->create_publisher<std_msgs::msg::Float64>("/ground_height_measurement", 10);
@@ -882,11 +886,7 @@ namespace diff_planner
 
     planner_manager_->EmergencyStop(stop_pos);
 
-    traj_utils::msg::PolyTraj poly_msg;
-    traj_utils::msg::MINCOTraj MINCO_msg;
-    polyTraj2ROSMsg(poly_msg, MINCO_msg);
-    poly_traj_pub_->publish(poly_msg);
-    broadcast_ploytraj_pub_->publish(MINCO_msg);
+    publishTrajectoryMsgs();
     return true;
   }
 
@@ -911,11 +911,7 @@ namespace diff_planner
 
     if (plan_success)
     {
-      traj_utils::msg::PolyTraj poly_msg;
-      traj_utils::msg::MINCOTraj MINCO_msg;
-      polyTraj2ROSMsg(poly_msg, MINCO_msg);
-      poly_traj_pub_->publish(poly_msg);
-      broadcast_ploytraj_pub_->publish(MINCO_msg);
+      publishTrajectoryMsgs();
     }
 
     return plan_success;
@@ -1460,6 +1456,68 @@ namespace diff_planner
     }
     for (int i = 0; i < piece_num; i++)
       MINCO_msg.duration[i] = durs[i];
+  }
+
+  trajectory_generation_msgs::msg::TrajectoryPoly DiffReplanFSM::polyTraj2TrackingROSMsg() const
+  {
+    trajectory_generation_msgs::msg::TrajectoryPoly tracking_msg;
+
+    const auto *data = &planner_manager_->traj_.local_traj;
+    const Eigen::VectorXd durs = data->traj.getDurations();
+    const int piece_num = data->traj.getPieceNum();
+
+    {
+      const int64_t ns = static_cast<int64_t>(data->start_time * 1e9);
+      tracking_msg.start_time.sec = static_cast<int32_t>(ns / 1000000000LL);
+      tracking_msg.start_time.nanosec = static_cast<uint32_t>(ns % 1000000000LL);
+    }
+
+    tracking_msg.motion_mode = 0;
+    tracking_msg.duration.resize(piece_num);
+    tracking_msg.coef_x.resize(4 * piece_num);
+    tracking_msg.coef_y.resize(4 * piece_num);
+
+    for (int i = 0; i < piece_num; ++i)
+    {
+      const auto piece = data->traj.getPiece(i);
+      const double T = std::max(1e-3, durs(i));
+      const Eigen::Vector3d p0 = piece.getPos(0.0);
+      const Eigen::Vector3d v0 = piece.getVel(0.0);
+      const Eigen::Vector3d p1 = piece.getPos(T);
+      const Eigen::Vector3d v1 = piece.getVel(T);
+
+      const Eigen::Vector3d a = ((v1 + v0) * T - 2.0 * (p1 - p0)) / (T * T * T);
+      const Eigen::Vector3d b = (3.0 * (p1 - p0) - (v1 + 2.0 * v0) * T) / (T * T);
+      const Eigen::Vector3d c = v0;
+      const Eigen::Vector3d d = p0;
+
+      const int i4 = i * 4;
+      tracking_msg.duration[i] = static_cast<float>(T);
+      tracking_msg.coef_x[i4 + 0] = static_cast<float>(a.x());
+      tracking_msg.coef_x[i4 + 1] = static_cast<float>(b.x());
+      tracking_msg.coef_x[i4 + 2] = static_cast<float>(c.x());
+      tracking_msg.coef_x[i4 + 3] = static_cast<float>(d.x());
+      tracking_msg.coef_y[i4 + 0] = static_cast<float>(a.y());
+      tracking_msg.coef_y[i4 + 1] = static_cast<float>(b.y());
+      tracking_msg.coef_y[i4 + 2] = static_cast<float>(c.y());
+      tracking_msg.coef_y[i4 + 3] = static_cast<float>(d.y());
+    }
+
+    return tracking_msg;
+  }
+
+  void DiffReplanFSM::publishTrajectoryMsgs()
+  {
+    traj_utils::msg::PolyTraj poly_msg;
+    traj_utils::msg::MINCOTraj MINCO_msg;
+    polyTraj2ROSMsg(poly_msg, MINCO_msg);
+    poly_traj_pub_->publish(poly_msg);
+    broadcast_ploytraj_pub_->publish(MINCO_msg);
+
+    if (tracking_poly_traj_pub_)
+    {
+      tracking_poly_traj_pub_->publish(polyTraj2TrackingROSMsg());
+    }
   }
 
   bool DiffReplanFSM::measureGroundHeight(double &height)
